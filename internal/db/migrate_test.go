@@ -19,6 +19,17 @@ type legacyFixture struct {
 	db   *sql.DB
 }
 
+type migrationTestLogger struct {
+	warnings []string
+}
+
+func (l *migrationTestLogger) Info(string, ...any)  {}
+func (l *migrationTestLogger) Debug(string, ...any) {}
+func (l *migrationTestLogger) Error(string, ...any) {}
+func (l *migrationTestLogger) Warn(msg string, _ ...any) {
+	l.warnings = append(l.warnings, msg)
+}
+
 func newLegacyFixture(t *testing.T) *legacyFixture {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "legacy.db")
@@ -258,6 +269,8 @@ CREATE TABLE document_progress (
 
 	f.exec(t, `INSERT INTO history (id, media_path, time_played, playhead, done)
 		VALUES (1, '/media/b.mp3', 1000, 15, 0)`)
+	f.exec(t, `INSERT INTO history (id, media_path, time_played, playhead, done)
+		VALUES (3, '/media/b.mp3', 'not-a-timestamp', 3, 0)`)
 	f.exec(t, `INSERT INTO history (id, media_path, time_played, playhead, done)
 		VALUES (2, '/media/missing.mp3', 2000, 3, 0)`)
 	f.exec(t, `INSERT INTO captions (media_path, time, text) VALUES ('/media/b.mp3', 1.5, 'hello world')`)
@@ -561,6 +574,128 @@ func TestFailedMediaRecreationRollsBack(t *testing.T) {
 	if !slices.Contains(tableColumnNames(t, f.db, "media"), "uploader") {
 		t.Error("media table was replaced despite the failed recreation")
 	}
+
+	var foreignKeys int
+	if err := f.db.QueryRow("PRAGMA foreign_keys").Scan(&foreignKeys); err != nil {
+		t.Fatal(err)
+	}
+	if foreignKeys != 1 {
+		t.Fatalf("foreign key enforcement = %d after failed migration, want 1", foreignKeys)
+	}
+
+	// A later migration should finish the recoverable migration once the
+	// transient blocker is gone.
+	f.exec(t, "DROP TABLE media_dg_tmp")
+	if err := db.Migrate(context.Background(), f.db); err != nil {
+		t.Fatalf("repeated Migrate failed to repair the legacy database: %v", err)
+	}
+	if slices.Contains(tableColumnNames(t, f.db, "media"), "uploader") {
+		t.Error("repeated migration left the dead uploader column behind")
+	}
+}
+
+func TestMigrateDropsUnrecoverableRowsAndCanBeRepeated(t *testing.T) {
+	f := newLegacyFixture(t)
+	f.exec(t, `CREATE TABLE media (
+		path TEXT PRIMARY KEY,
+		title TEXT,
+		duration INTEGER
+	)`)
+	f.exec(t, `INSERT INTO media (path, title, duration)
+		VALUES ('/media/valid.mkv', 'Valid', 120)`)
+	f.exec(t, `INSERT INTO media (path, title, duration)
+		VALUES ('/media/unrecoverable.mkv', 'Unrecoverable', 'not-a-duration')`)
+
+	logger := &migrationTestLogger{}
+	previousLogger := db.Log
+	db.Log = logger
+	t.Cleanup(func() { db.Log = previousLogger })
+
+	if err := db.Migrate(context.Background(), f.db); err != nil {
+		t.Fatalf("Migrate failed: %v", err)
+	}
+
+	if got := f.queryInt(t, "SELECT count(*) FROM media"); got != 1 {
+		t.Errorf("media rows = %d, want 1 after dropping the unrecoverable row", got)
+	}
+	if got := f.queryInt(t, "SELECT count(*) FROM media WHERE path = '/media/valid.mkv'"); got != 1 {
+		t.Errorf("valid media row count = %d, want 1", got)
+	}
+	if got := f.queryInt(t, "SELECT count(*) FROM media WHERE path = '/media/unrecoverable.mkv'"); got != 0 {
+		t.Errorf("unrecoverable media row count = %d, want 0", got)
+	}
+	if len(logger.warnings) != 1 || !strings.Contains(logger.warnings[0], "full rescan") {
+		t.Errorf("migration warnings = %v, want one warning recommending a full rescan", logger.warnings)
+	}
+
+	if err := db.Migrate(context.Background(), f.db); err != nil {
+		t.Fatalf("repeated Migrate failed: %v", err)
+	}
+	if got := f.queryInt(t, "SELECT count(*) FROM media"); got != 1 {
+		t.Errorf("media rows after repeated migration = %d, want 1", got)
+	}
+	assertNoForeignKeyViolations(t, f.db)
+}
+
+func TestMigrateDropsUnrecoverableStrictChildRows(t *testing.T) {
+	sqlDB, _ := newInitializedDB(t)
+	if _, err := sqlDB.Exec(`INSERT INTO media (path, title, duration)
+		VALUES ('/media/valid.mkv', 'Valid', 120)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec("ALTER TABLE history RENAME TO history_legacy"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`CREATE TABLE history (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		media_id INTEGER,
+		time_played INTEGER,
+		playhead INTEGER,
+		done INTEGER
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO history (id, media_id, time_played, playhead, done)
+		VALUES (1, 1, 1000, 15, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO history (id, media_id, time_played, playhead, done)
+		VALUES (2, 1, 'not-a-timestamp', 3, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec("DROP TABLE history_legacy"); err != nil {
+		t.Fatal(err)
+	}
+
+	logger := &migrationTestLogger{}
+	previousLogger := db.Log
+	db.Log = logger
+	t.Cleanup(func() { db.Log = previousLogger })
+
+	if err := db.Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("Migrate failed: %v", err)
+	}
+	var got int
+	if err := sqlDB.QueryRow("SELECT count(*) FROM history").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != 1 {
+		t.Errorf("history rows = %d, want 1 after dropping the unrecoverable row", got)
+	}
+	if err := sqlDB.QueryRow("SELECT id FROM history").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != 1 {
+		t.Errorf("remaining history row id = %d, want 1", got)
+	}
+	if len(logger.warnings) != 1 || !strings.Contains(logger.warnings[0], "full rescan") {
+		t.Errorf("migration warnings = %v, want one warning recommending a full rescan", logger.warnings)
+	}
+
+	if err := db.Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("repeated Migrate failed: %v", err)
+	}
+	assertNoForeignKeyViolations(t, sqlDB)
 }
 
 func TestMigrateRebuildsExistingFTS(t *testing.T) {

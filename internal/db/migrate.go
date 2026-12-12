@@ -58,7 +58,7 @@ func renameMediaTypeColumn(ctx context.Context, db dbExecer) error {
 // The whole migration runs on a single connection with foreign key enforcement
 // disabled. That prevents DROP TABLE media from cascading into history,
 // captions, and playlist_items while the table is recreated.
-func Migrate(ctx context.Context, db *sql.DB) error {
+func Migrate(ctx context.Context, db *sql.DB) (migrationErr error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
@@ -78,7 +78,11 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		}
 		return nil
 	}
-	defer func() { _ = reEnableForeignKeys() }()
+	defer func() {
+		if err := reEnableForeignKeys(); err != nil {
+			migrationErr = errors.Join(migrationErr, err)
+		}
+	}()
 
 	if err := runMigrations(ctx, conn); err != nil {
 		return err
@@ -88,7 +92,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 
-	return reEnableForeignKeys()
+	return nil
 }
 
 func runMigrations(ctx context.Context, db dbExecer) error {
@@ -225,6 +229,105 @@ func tableColumns(ctx context.Context, db dbQueryer, tableName string) ([]string
 	return columns, rows.Err()
 }
 
+// copyRowsToStrictTable copies rows one at a time so an unrepresentable legacy
+// row does not prevent the rest of a table from being repaired. Legacy SQLite
+// tables accepted values that the canonical STRICT schema cannot store.
+type strictTableCopy struct {
+	sourceTable      string
+	destinationTable string
+	columns          []string
+	preserveRowID    bool
+}
+
+func copyRowsToStrictTable(ctx context.Context, tx *sql.Tx, spec strictTableCopy) (int, error) {
+	selectColumns := append([]string(nil), spec.columns...)
+	if spec.preserveRowID {
+		selectColumns = append([]string{"rowid"}, selectColumns...)
+	}
+
+	return copyQueryRowsToStrictTable(ctx, tx, strictQueryCopy{
+		query:            fmt.Sprintf("SELECT %s FROM %s", strings.Join(selectColumns, ", "), spec.sourceTable),
+		destinationTable: spec.destinationTable,
+		insertColumns:    selectColumns,
+	})
+}
+
+type strictQueryCopy struct {
+	query            string
+	destinationTable string
+	insertColumns    []string
+}
+
+func copyQueryRowsToStrictTable(ctx context.Context, tx *sql.Tx, spec strictQueryCopy) (int, error) {
+	rows, err := tx.QueryContext(ctx, spec.query)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+
+	placeholders := strings.TrimRight(strings.Repeat("?, ", len(spec.insertColumns)), ", ")
+	insertSQL := fmt.Sprintf(
+		"INSERT INTO %s (%s) VALUES (%s)",
+		spec.destinationTable,
+		strings.Join(spec.insertColumns, ", "),
+		placeholders,
+	)
+
+	var dropped int
+	for rows.Next() {
+		values := make([]any, len(spec.insertColumns))
+		scanTargets := make([]any, len(values))
+		for i := range values {
+			scanTargets[i] = &values[i]
+		}
+		if err := rows.Scan(scanTargets...); err != nil {
+			return dropped, err
+		}
+
+		if _, err := tx.ExecContext(ctx, insertSQL, values...); err != nil {
+			if !isRecoverableStrictCopyError(err) {
+				return dropped, err
+			}
+			dropped++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return dropped, err
+	}
+	return dropped, nil
+}
+
+func isRecoverableStrictCopyError(err error) bool {
+	message := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"cannot store ",
+		"datatype mismatch",
+		"constraint failed",
+		"foreign key constraint failed",
+		"not null constraint failed",
+		"unique constraint failed",
+		"check constraint failed",
+	} {
+		if strings.Contains(message, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func warnDroppedMigrationRows(tableName string, dropped int) {
+	if dropped == 0 || Log == nil {
+		return
+	}
+	Log.Warn(
+		"Dropped unrecoverable rows during database migration; run a full rescan to restore missing data where possible",
+		"table",
+		tableName,
+		"rows",
+		dropped,
+	)
+}
+
 func migrateToStrict(ctx context.Context, db dbExecer, tableName, createSQL string) error {
 	strict := isTableStrict(ctx, db, tableName)
 	if strict {
@@ -271,11 +374,13 @@ func migrateToStrict(ctx context.Context, db dbExecer, tableName, createSQL stri
 		return fmt.Errorf("no shared columns while migrating %s to STRICT", tableName)
 	}
 
-	columnList := "rowid, " + strings.Join(columns, ", ")
-	if _, err := tx.ExecContext(
-		ctx,
-		fmt.Sprintf("INSERT INTO %s (%s) SELECT %s FROM %s", tempTable, columnList, columnList, tableName),
-	); err != nil {
+	dropped, err := copyRowsToStrictTable(ctx, tx, strictTableCopy{
+		sourceTable:      tableName,
+		destinationTable: tempTable,
+		columns:          columns,
+		preserveRowID:    true,
+	})
+	if err != nil {
 		return fmt.Errorf("failed to copy data for %s: %w", tableName, err)
 	}
 
@@ -289,7 +394,11 @@ func migrateToStrict(ctx context.Context, db dbExecer, tableName, createSQL stri
 		return fmt.Errorf("failed to rename temporary %s: %w", tableName, err)
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	warnDroppedMigrationRows(tableName, dropped)
+	return nil
 }
 
 // convertLegacyMediaIDColumns translates rowid-based media_id references to
@@ -430,6 +539,7 @@ type mediaKeyRebuild struct {
 	table       string
 	createTable string
 	statements  []string
+	copyRows    func(context.Context, *sql.Tx) (int, error)
 	afterRename []string
 }
 
@@ -468,6 +578,12 @@ func rebuildMediaKeyTable(ctx context.Context, db dbExecer, rebuild mediaKeyRebu
 			return err
 		}
 	}
+	var dropped int
+	if rebuild.copyRows != nil {
+		if dropped, err = rebuild.copyRows(ctx, tx); err != nil {
+			return fmt.Errorf("failed to rebuild %s: %w", rebuild.table, err)
+		}
+	}
 
 	if _, err = tx.ExecContext(ctx, "DROP TABLE "+rebuild.table); err != nil {
 		return fmt.Errorf("failed to drop old %s: %w", rebuild.table, err)
@@ -483,7 +599,11 @@ func rebuildMediaKeyTable(ctx context.Context, db dbExecer, rebuild mediaKeyRebu
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	warnDroppedMigrationRows(rebuild.table, dropped)
+	return nil
 }
 
 func convertHistoryMediaPath(ctx context.Context, db dbExecer) error {
@@ -514,10 +634,15 @@ func convertHistoryMediaPath(ctx context.Context, db dbExecer) error {
 		SELECT h.id, h.media_path, h.time_played, h.playhead, h.done
 		FROM history h
 		WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.path = h.media_path)`,
-			`INSERT INTO history_tmp (id, media_id, time_played, playhead, done)
-		SELECT h.id, m.id, h.time_played, h.playhead, h.done
-		FROM history h
-		JOIN media m ON m.path = h.media_path`,
+		},
+		copyRows: func(ctx context.Context, tx *sql.Tx) (int, error) {
+			return copyQueryRowsToStrictTable(ctx, tx, strictQueryCopy{
+				query: `SELECT h.id, m.id, h.time_played, h.playhead, h.done
+				 FROM history h
+				 JOIN media m ON m.path = h.media_path`,
+				destinationTable: "history_tmp",
+				insertColumns:    []string{"id", "media_id", "time_played", "playhead", "done"},
+			})
 		},
 	})
 }
@@ -548,10 +673,15 @@ func convertCaptionsMediaPath(ctx context.Context, db dbExecer) error {
 		SELECT c.media_path, c.time, c.text
 		FROM captions c
 		WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.path = c.media_path)`,
-			`INSERT INTO captions_tmp (media_id, time, text)
-		SELECT m.id, c.time, c.text
-		FROM captions c
-		JOIN media m ON m.path = c.media_path`,
+		},
+		copyRows: func(ctx context.Context, tx *sql.Tx) (int, error) {
+			return copyQueryRowsToStrictTable(ctx, tx, strictQueryCopy{
+				query: `SELECT m.id, c.time, c.text
+				 FROM captions c
+				 JOIN media m ON m.path = c.media_path`,
+				destinationTable: "captions_tmp",
+				insertColumns:    []string{"media_id", "time", "text"},
+			})
 		},
 		afterRename: []string{
 			"CREATE INDEX IF NOT EXISTS idx_captions_media_id ON captions(media_id)",
@@ -592,10 +722,15 @@ func convertPlaylistItemsMediaPath(ctx context.Context, db dbExecer) error {
 		SELECT pi.playlist_id, pi.media_path, pi.track_number, pi.time_added, 'missing media'
 		FROM playlist_items pi
 		WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.path = pi.media_path)`,
-			`INSERT INTO playlist_items_tmp (playlist_id, media_id, track_number, time_added)
-		SELECT pi.playlist_id, m.id, pi.track_number, pi.time_added
-		FROM playlist_items pi
-		JOIN media m ON m.path = pi.media_path`,
+		},
+		copyRows: func(ctx context.Context, tx *sql.Tx) (int, error) {
+			return copyQueryRowsToStrictTable(ctx, tx, strictQueryCopy{
+				query: `SELECT pi.playlist_id, m.id, pi.track_number, pi.time_added
+				 FROM playlist_items pi
+				 JOIN media m ON m.path = pi.media_path`,
+				destinationTable: "playlist_items_tmp",
+				insertColumns:    []string{"playlist_id", "media_id", "track_number", "time_added"},
+			})
 		},
 	})
 }
@@ -609,7 +744,16 @@ func convertDocumentProgressMediaPath(ctx context.Context, db dbExecer) error {
 		return nil
 	}
 
-	return rebuildMediaKeyTable(ctx, db, mediaKeyRebuild{
+	var dropped int
+	if err := db.QueryRowContext(ctx, `
+		SELECT count(*)
+		FROM document_progress dp
+		WHERE NOT EXISTS (SELECT 1 FROM media m WHERE m.path = dp.media_path)
+	`).Scan(&dropped); err != nil {
+		return err
+	}
+
+	if err := rebuildMediaKeyTable(ctx, db, mediaKeyRebuild{
 		table: "document_progress",
 		createTable: `CREATE TABLE document_progress_tmp (
 		media_id INTEGER PRIMARY KEY,
@@ -618,13 +762,20 @@ func convertDocumentProgressMediaPath(ctx context.Context, db dbExecer) error {
 		time_updated INTEGER NOT NULL DEFAULT (unixepoch()),
 		FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE CASCADE
 	) STRICT`,
-		statements: []string{
-			`INSERT INTO document_progress_tmp (media_id, scroll_percent, chapter, time_updated)
-		SELECT m.id, dp.scroll_percent, dp.chapter, dp.time_updated
-		FROM document_progress dp
-		JOIN media m ON m.path = dp.media_path`,
+		copyRows: func(ctx context.Context, tx *sql.Tx) (int, error) {
+			return copyQueryRowsToStrictTable(ctx, tx, strictQueryCopy{
+				query: `SELECT m.id, dp.scroll_percent, dp.chapter, dp.time_updated
+				 FROM document_progress dp
+				 JOIN media m ON m.path = dp.media_path`,
+				destinationTable: "document_progress_tmp",
+				insertColumns:    []string{"media_id", "scroll_percent", "chapter", "time_updated"},
+			})
 		},
-	})
+	}); err != nil {
+		return err
+	}
+	warnDroppedMigrationRows("document_progress", dropped)
+	return nil
 }
 
 const historyOrphanedCreateSQL = `CREATE TABLE history_orphaned (
@@ -1096,7 +1247,6 @@ func recreateMediaTable(ctx context.Context, db dbExecer) error {
 	if !slices.Contains(copyColumns, "path") {
 		return errors.New("cannot recreate media: old table has no path column")
 	}
-	columnList := strings.Join(copyColumns, ", ")
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1104,17 +1254,25 @@ func recreateMediaTable(ctx context.Context, db dbExecer) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	statements := []string{
+	if _, execErr := tx.ExecContext(
+		ctx,
 		fmt.Sprintf("CREATE TABLE media_dg_tmp (\n%s\n) STRICT", definitionsSQL.String()),
-		fmt.Sprintf(
-			"INSERT INTO media_dg_tmp (%s) SELECT %s FROM media",
-			columnList,
-			columnList,
-		),
+	); execErr != nil {
+		return fmt.Errorf("failed to recreate media table: %w", execErr)
+	}
+	dropped, err := copyRowsToStrictTable(ctx, tx, strictTableCopy{
+		sourceTable:      "media",
+		destinationTable: "media_dg_tmp",
+		columns:          copyColumns,
+		preserveRowID:    false,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to recreate media table: %w", err)
+	}
+	for _, statement := range []string{
 		"DROP TABLE media",
 		"ALTER TABLE media_dg_tmp RENAME TO media",
-	}
-	for _, statement := range statements {
+	} {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("failed to recreate media table: %w", err)
 		}
@@ -1122,6 +1280,7 @@ func recreateMediaTable(ctx context.Context, db dbExecer) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	warnDroppedMigrationRows("media", dropped)
 
 	if ftsEnabled {
 		if err := refreshFTSAfterMediaRecreation(ctx, db); err != nil {
@@ -1407,11 +1566,15 @@ func deleteOrphanedDocumentProgress(ctx context.Context, db dbExecer) error {
 	if err != nil || !exists {
 		return err
 	}
-	if _, err := db.ExecContext(
+	result, err := db.ExecContext(
 		ctx,
 		"DELETE FROM document_progress WHERE media_id NOT IN (SELECT id FROM media)",
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("failed to remove orphaned document progress: %w", err)
+	}
+	if dropped, err := result.RowsAffected(); err == nil {
+		warnDroppedMigrationRows("document_progress", int(dropped))
 	}
 	return nil
 }
