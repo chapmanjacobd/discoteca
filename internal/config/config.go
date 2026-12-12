@@ -10,6 +10,11 @@ import (
 var (
 	IsWindows = runtime.GOOS == "windows"
 	IsMac     = runtime.GOOS == "darwin"
+
+	userHomeDirFunc   = os.UserHomeDir
+	userConfigDirFunc = os.UserConfigDir
+	userCacheDirFunc  = os.UserCacheDir
+	tempDirFunc       = os.TempDir
 )
 
 func GetMpvWatchSocket() string {
@@ -33,7 +38,7 @@ func GetMpvWatchLaterDir() string {
 }
 
 func GetCattNowPlayingFile() string {
-	return filepath.Join(os.TempDir(), "catt_playing")
+	return filepath.Join(tempDirFunc(), "catt_playing")
 }
 
 func GetConfigDir() string {
@@ -52,7 +57,7 @@ func GetVoskModelDir() string {
 
 // GetDownloadDir returns the default directory for downloaded media.
 func GetDownloadDir() string {
-	home, err := os.UserHomeDir()
+	home, err := userHomeDirFunc()
 	if err == nil && home != "" {
 		return filepath.Join(home, "Downloads", "disco")
 	}
@@ -60,31 +65,31 @@ func GetDownloadDir() string {
 }
 
 func userHomeDir() string {
-	home, err := os.UserHomeDir()
+	home, err := userHomeDirFunc()
 	if err == nil && home != "" {
 		return home
 	}
-	return filepath.Join(os.TempDir(), "disco", "home")
+	return filepath.Join(tempDirFunc(), "disco", "home")
 }
 
 func userConfigBaseDir() string {
-	dir, err := os.UserConfigDir()
-	if err == nil && dir != "" {
+	dir, err := userConfigDirFunc()
+	if err == nil && filepath.IsAbs(dir) {
 		return dir
 	}
 	return fallbackUserDir("config")
 }
 
 func userCacheBaseDir() string {
-	dir, err := os.UserCacheDir()
-	if err == nil && dir != "" {
+	dir, err := userCacheDirFunc()
+	if err == nil && filepath.IsAbs(dir) {
 		return dir
 	}
 	return fallbackUserDir("cache")
 }
 
 func fallbackUserDir(kind string) string {
-	home, err := os.UserHomeDir()
+	home, err := userHomeDirFunc()
 	if err == nil && home != "" {
 		if IsWindows {
 			if kind == "config" {
@@ -103,5 +108,5 @@ func fallbackUserDir(kind string) string {
 		}
 		return filepath.Join(home, ".cache")
 	}
-	return filepath.Join(os.TempDir(), "disco", kind)
+	return filepath.Join(tempDirFunc(), "disco", kind)
 }
