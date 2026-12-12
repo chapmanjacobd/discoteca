@@ -28,9 +28,9 @@ func run() int {
 	// Initialize version information
 	selfupdate.InitVersionInfo()
 
-	selfupdate.AutoUpdate()
 	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	selfupdate.AutoUpdate(signalCtx)
 
 	cli := &CLI{}
 	parser, err := kong.New(cli,

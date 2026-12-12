@@ -45,12 +45,12 @@ func MaybeUpdateE(ctx context.Context) (bool, error) {
 	if err := doUpdateAt(ctx, curp, url); err != nil {
 		return false, err
 	}
-	fmt.Fprintln(fileutil.Stderr, "new version downloaded, exiting to get restarted")
+	fmt.Fprintln(fileutil.Stderr, "new version downloaded; restart disco to use it")
 	return true, nil
 }
 
 // AutoUpdate will periodically check for an update and install it.
-func AutoUpdate() {
+func AutoUpdate(ctx context.Context) {
 	if os.Getenv("DISCO_DISABLE_SELFUPDATE") != "" {
 		return
 	}
@@ -59,21 +59,34 @@ func AutoUpdate() {
 		return
 	}
 
-	go func() {
-		// "don't check on startup" - wait 15 minutes before the first potential check
-		// and add some jitter to further distribute load.
-		time.Sleep(15*time.Minute + time.Duration(rand.Int64N(int64(15*time.Minute))))
+	// "don't check on startup" - wait 15 minutes before the first potential check
+	// and add some jitter to further distribute load.
+	initialDelay := 15*time.Minute + time.Duration(rand.Int64N(int64(15*time.Minute)))
+	go autoUpdateLoop(ctx, initialDelay, 24*time.Hour, func(ctx context.Context) bool {
+		return MaybeUpdate(ctx)
+	})
+}
 
-		for {
-			if shouldCheckProbabilistically() {
-				if MaybeUpdate(context.Background()) {
-					os.Exit(0)
-				}
-			}
-			// Only attempt to check once every 24 hours.
-			time.Sleep(24 * time.Hour)
+func autoUpdateLoop(ctx context.Context, initialDelay, interval time.Duration, update func(context.Context) bool) {
+	timer := time.NewTimer(initialDelay)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
 		}
-	}()
+
+		if ctx.Err() != nil {
+			return
+		}
+		if shouldCheckProbabilistically() && update(ctx) {
+			return
+		}
+
+		timer.Reset(interval)
+	}
 }
 
 func shouldCheckProbabilistically() bool {
@@ -147,7 +160,7 @@ func verifyChecksum(ctx context.Context, url string, data []byte) error {
 		return err
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -176,21 +189,28 @@ func doUpdateAt(ctx context.Context, curp, url string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 
-	newp := curp + ".new"
-	oldp := curp + ".old"
-
-	f, err := os.Create(newp)
+	f, err := os.CreateTemp(filepath.Dir(curp), filepath.Base(curp)+".new-*")
 	if err != nil {
 		return fmt.Errorf("couldn't make file to update: %w", err)
 	}
-	defer f.Close()
+	newp := f.Name()
+	cleanupNew := true
+	fileClosed := false
+	defer func() {
+		if !fileClosed {
+			_ = f.Close()
+		}
+		if cleanupNew {
+			_ = os.Remove(newp)
+		}
+	}()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("error creating request: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("couldn't download update: %w", err)
 	}
@@ -223,8 +243,35 @@ func doUpdateAt(ctx context.Context, curp, url string) error {
 		return fmt.Errorf("couldn't write update: %w", writeErr)
 	}
 
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("couldn't sync update: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		fileClosed = true
+		return fmt.Errorf("couldn't close update: %w", err)
+	}
+	fileClosed = true
+
 	if err := os.Chmod(newp, 0o755); err != nil {
 		return fmt.Errorf("couldn't chmod update: %w", err)
+	}
+
+	if err := replaceBinary(curp, newp); err != nil {
+		return err
+	}
+	cleanupNew = false
+
+	return nil
+}
+
+func replaceBinary(curp, newp string) error {
+	oldp := curp + ".old"
+
+	// A previous interrupted update may have left a backup behind. Remove it
+	// before creating a new rollback point because Windows rename does not
+	// replace an existing destination.
+	if err := os.Remove(oldp); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("couldn't remove old backup: %w", err)
 	}
 
 	if err := os.Rename(curp, oldp); err != nil {
@@ -232,16 +279,20 @@ func doUpdateAt(ctx context.Context, curp, url string) error {
 	}
 
 	if err := os.Rename(newp, curp); err != nil {
-		if rbErr := os.Rename(oldp, curp); rbErr != nil {
-			return fmt.Errorf("couldn't rename new file: %w; rollback failed: %w", err, rbErr)
+		if rollbackErr := os.Rename(oldp, curp); rollbackErr != nil {
+			return fmt.Errorf("couldn't rename new file: %w; rollback failed: %w", err, rollbackErr)
 		}
 		return fmt.Errorf("couldn't rename new file: %w", err)
 	}
 
+	// The new executable is installed. Failure to remove the backup is not a
+	// reason to roll back a working installation.
+	_ = os.Remove(oldp)
 	return nil
 }
 
 var githubAPIURL = "https://api.github.com/repos/chapmanjacobd/discoteca/releases/latest"
+var httpClient = http.DefaultClient
 
 func checkUpdate(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -257,11 +308,14 @@ func checkUpdate(ctx context.Context) string {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return ""
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
 
 	var found struct {
 		TagName string `json:"tag_name"`
