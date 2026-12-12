@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -40,8 +42,12 @@ func TestReadmeExamplesParse(t *testing.T) {
 		conn.Close()
 	}
 
+	readme := generatedReadme(t)
 	for _, examples := range commands.SubcommandExamples() {
 		for _, example := range examples {
+			if !strings.Contains(readme, "$ "+example+"\n") {
+				t.Errorf("example is missing from generated README: %s", example)
+			}
 			example = strings.ReplaceAll(example, "my_videos.db", videoDB)
 			example = strings.ReplaceAll(example, "my_music.db", musicDB)
 			fields := strings.Fields(example)
@@ -60,4 +66,30 @@ func TestReadmeExamplesParse(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestGeneratedReadmeMatchesCheckedInREADME(t *testing.T) {
+	got := generatedReadme(t)
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("failed to locate test source")
+	}
+	path := filepath.Join(filepath.Dir(filename), "..", "..", "README.md")
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read generated README: %v", err)
+	}
+	if got != string(want) {
+		t.Errorf("README.md is stale; regenerate it with `make readme`")
+	}
+}
+
+func generatedReadme(t *testing.T) string {
+	t.Helper()
+	parser := newTestParser(t)
+	ctx, err := parser.Parse([]string{"readme"})
+	if err != nil {
+		t.Fatalf("parse readme command: %v", err)
+	}
+	return commands.RenderReadme(ctx)
 }

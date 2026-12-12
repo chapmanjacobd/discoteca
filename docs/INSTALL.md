@@ -26,13 +26,15 @@ go install -tags fts5 github.com/chapmanjacobd/discoteca/cmd/disco@latest
 
 ## Dependencies
 
-Discoteca works without any dependencies for basic functionality. The following optional dependencies enable additional features:
+Pre-built binaries bundle SQLite and need no external database dependency at
+runtime. Source builds require Go 1.27.4, a CGO compiler, and the `fts5` build
+tag. The following optional dependencies enable additional features:
 
 ### Required for Core Features
 
 | Dependency | Purpose | Required For |
 |------------|---------|--------------|
-| **SQLite3** | Database engine | All operations (CGO dependency) |
+| **SQLite 3.37+** | Embedded database engine | All operations (source builds compile it with CGO) |
 | **Go 1.27.4+** | Build toolchain | Building from source |
 
 ### Optional Dependencies
@@ -41,8 +43,7 @@ Discoteca works without any dependencies for basic functionality. The following 
 
 | Dependency | Purpose | Features Enabled |
 |------------|---------|------------------|
-| **ffmpeg** | Media transcoding, duration detection, HLS streaming | Video/audio playback, streaming, media inspection |
-| **ffprobe** | Media metadata extraction | Accurate duration, codec info, stream detection |
+| **ffmpeg** | Media transcoding, duration detection, HLS streaming (includes `ffprobe`) | Video/audio playback, streaming, media inspection |
 
 **Install on Linux:**
 ```bash
@@ -83,35 +84,33 @@ scoop install ffmpeg
 
 | Dependency | Purpose | Features Enabled |
 |------------|---------|------------------|
-| **pandoc** | Document conversion | Text file processing (dev/test only) |
-| **calibre** | Ebook conversion (EPUB, MOBI, etc.) | Ebook library management, TTS generation |
+| **calibre** | Ebook conversion and Calibre library import | Ebook conversion and library import |
 
 **Install on Linux:**
 ```bash
 # Debian/Ubuntu
-sudo apt install pandoc calibre
+sudo apt install calibre
 
 # Fedora/RHEL
-sudo dnf install pandoc calibre
+sudo dnf install calibre
 
 # Arch
-sudo pacman -S pandoc calibre
+sudo pacman -S calibre
 ```
 
 **Install on macOS:**
 ```bash
-brew install pandoc calibre
+brew install calibre
 ```
 
 **Install on Windows:**
 
 **Option 1: Using Scoop (Recommended)**
 ```powershell
-scoop install pandoc
+scoop install calibre
 ```
 
 **Option 2: Manual Installation**
-- **pandoc**: Download from [pandoc.org](https://pandoc.org/installing.html)
 - **calibre**: Download from [calibre-ebook.com](https://calibre-ebook.com/download_windows)
 
 #### Text-to-Speech
@@ -200,7 +199,10 @@ For server deployments without GUI:
 
 ```bash
 # Minimal installation
-sudo apt install ffmpeg sqlite3
+sudo apt install ffmpeg
+
+# Optional: install the sqlite3 CLI for automatic malformed-database repair
+sudo apt install sqlite3
 
 # Optional: for ebook support
 sudo apt install calibre
@@ -239,7 +241,7 @@ Add disco to your PATH:
 You can also run discoteca in WSL2:
 ```bash
 # Install in WSL2
-sudo apt install ffmpeg sqlite3
+sudo apt install ffmpeg
 go install -tags fts5 github.com/chapmanjacobd/discoteca/cmd/disco@latest
 
 # Access Windows files from WSL
@@ -307,7 +309,8 @@ go build -tags "fts5" -o disco ./cmd/disco
 
 ### Build Variants
 
-The default build enables SQLite FTS5, which full-text search requires:
+The `fts5` build tag is required; builds without it fail with an explanatory
+error. The repository's build targets enable it by default:
 
 ```bash
 # FTS5 support (default, recommended)
@@ -317,14 +320,13 @@ make build-fts5
 make BUILD_TAGS=fts5 build
 ```
 
-Dropping the `fts5` tag removes full-text search. Keep it for any build you
-intend to deploy.
+Keep the `fts5` tag on any build you intend to deploy.
 
 ### Cross-Compilation
 
-Discoteca requires CGO for SQLite, so cross-compilation needs a C compiler and
-a C library for each target. CI builds each supported OS natively; use that
-route when you need macOS or Windows binaries.
+Discoteca requires CGO for SQLite, so cross-compilation needs a C compiler for
+each target. CI builds each supported OS natively; use that route when you need
+macOS or Windows binaries.
 
 Linux cross-builds use the compilers installed by `make cross-deps`:
 
@@ -394,16 +396,11 @@ espeak-ng "Hello" --stdout > /dev/null && echo "espeak-ng works"
 
 ### "sqlite3: unable to open database file"
 
-Ensure SQLite3 is installed and accessible:
+SQLite is embedded in the binary. For this error, check that the database
+parent directory exists and is writable:
+
 ```bash
-# Linux
-sudo apt install libsqlite3-dev
-
-# macOS (usually pre-installed)
-sqlite3 --version
-
-# Windows
-# SQLite is embedded in the binary via CGO
+ls -ld /path/to
 ```
 
 ### "ffmpeg not found"
@@ -504,13 +501,17 @@ rm $(go env GOPATH)/bin/disco
 ### Remove Configuration
 
 ```bash
-# Linux/macOS
-rm -rf ~/.config/disco
-rm -rf ~/.cache/disco
+# Linux
+rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/disco"
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/disco"
 
-# Windows
-rmdir %APPDATA%\disco
-rmdir %LOCALAPPDATA%\disco
+# macOS
+rm -rf "$HOME/Library/Application Support/disco"
+rm -rf "$HOME/Library/Caches/disco"
+
+# Windows PowerShell
+Remove-Item -Recurse -Force "$env:APPDATA\disco"
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\disco"
 ```
 
 ---

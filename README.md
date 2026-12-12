@@ -54,8 +54,8 @@ Paste an http(s) URL into the search bar and click the download button. Download
 ## Requirements
 
 - Go 1.27.4 or newer to build from source
-- SQLite **3.37.0 or newer** (the schema uses STRICT tables)
-- A SQLite build with FTS5 enabled (`-tags fts5`)
+- SQLite **3.37.0 or newer** (required by the schema; pre-built binaries bundle SQLite)
+- The `fts5` build tag (required for full-text search)
 
 ## Optional dependencies
 
@@ -86,8 +86,8 @@ Paste an http(s) URL into the search bar and click the download button. Download
 
 - `catdoc` - Old Microsoft Office formats (.doc, .xls, .ppt)
 - `xls2csv` - Excel .xls spreadsheet extraction
-- `unar` or`p7zip-full` - 7-Zip archive listing (`7z`)
-- `unar` or`unrar` - RAR archive listing and CBR extraction
+- `unar` or `p7zip-full` - 7-Zip archive listing (`7z`)
+- `unar` or `unrar` - RAR archive listing and CBR extraction
 - `chmextractor` or `libmspack-tools` - CHM help file extraction
 
 ### Accessibility & TTS

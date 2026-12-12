@@ -32,6 +32,12 @@ type ReadmeCmd struct {
 }
 
 func (c *ReadmeCmd) Run(ctx *kong.Context) error {
+	fmt.Print(RenderReadme(ctx))
+	return nil
+}
+
+// RenderReadme returns the generated README content for the parsed CLI model.
+func RenderReadme(ctx *kong.Context) string {
 	var sb strings.Builder
 
 	writeIntro(&sb)
@@ -44,8 +50,7 @@ func (c *ReadmeCmd) Run(ctx *kong.Context) error {
 	writeCommandOverview(&sb, ctx)
 	writeCommandReference(&sb, ctx)
 
-	fmt.Print(sb.String())
-	return nil
+	return sb.String()
 }
 
 func writeIntro(sb *strings.Builder) {
@@ -87,8 +92,8 @@ func writeScreenshots(sb *strings.Builder) {
 func writeRequirements(sb *strings.Builder) {
 	sb.WriteString("## Requirements\n\n")
 	sb.WriteString("- Go 1.27.4 or newer to build from source\n")
-	sb.WriteString("- SQLite **3.37.0 or newer** (the schema uses STRICT tables)\n")
-	sb.WriteString("- A SQLite build with FTS5 enabled (`-tags fts5`)\n\n")
+	sb.WriteString("- SQLite **3.37.0 or newer** (required by the schema; pre-built binaries bundle SQLite)\n")
+	sb.WriteString("- The `fts5` build tag (required for full-text search)\n\n")
 }
 
 func writeDependencies(sb *strings.Builder) {
@@ -115,8 +120,8 @@ func writeDependencies(sb *strings.Builder) {
 	sb.WriteString("### Archive & Legacy Formats\n\n")
 	sb.WriteString("- `catdoc` - Old Microsoft Office formats (.doc, .xls, .ppt)\n")
 	sb.WriteString("- `xls2csv` - Excel .xls spreadsheet extraction\n")
-	sb.WriteString("- `unar` or`p7zip-full` - 7-Zip archive listing (`7z`)\n")
-	sb.WriteString("- `unar` or`unrar` - RAR archive listing and CBR extraction\n")
+	sb.WriteString("- `unar` or `p7zip-full` - 7-Zip archive listing (`7z`)\n")
+	sb.WriteString("- `unar` or `unrar` - RAR archive listing and CBR extraction\n")
 	sb.WriteString("- `chmextractor` or `libmspack-tools` - CHM help file extraction\n\n")
 	sb.WriteString("### Accessibility & TTS\n\n")
 	sb.WriteString("- `espeak-ng` - Text-to-speech generation\n\n")
