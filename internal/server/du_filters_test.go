@@ -50,7 +50,10 @@ func TestHandleDU_WithFilters(t *testing.T) {
 		('/home/images/photo2.png', 'Photo2', 'image', 1500000, 0, 0),
 		('/home/images/photo3.png', 'Photo3', 'image', 3000000, 0, 0),
 		('/home/documents/doc1.txt', 'Doc1', 'text', 50000, 0, 0),
-		('/home/documents/doc2.pdf', 'Doc2', 'text', 100000, 0, 0)`)
+		('/home/documents/doc2.pdf', 'Doc2', 'text', 100000, 0, 0),
+		('/solo/group/first.mp4', 'First', 'video', 1000000, 60, 0),
+		('/solo/group/second.mp4', 'Second', 'video', 1000000, 60, 0),
+		('/solo/single/only.mp4', 'Single', 'video', 1000000, 60, 0)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +78,8 @@ func TestHandleDU_WithFilters(t *testing.T) {
 	t.Run("image filter persists when navigating to subfolder", env.testImageFilterPersistNavigation)
 	t.Run("size filter persists when navigating to subfolder", env.testSizeFilterPersistNavigation)
 	t.Run("duration filter persists when navigating to subfolder", env.testDurationFilterPersistNavigation)
-	t.Run("episodes filecounts filter works in DU mode", env.testFileCountsFilter)
-	t.Run("episodes filecounts filter persists when navigating to subfolder", env.testFileCountsFilterPersistNavigation)
+	t.Run("episodes filter works in DU mode", env.testEpisodesFilter)
+	t.Run("episodes filter persists when navigating to subfolder", env.testEpisodesFilterPersistNavigation)
 }
 
 func (e *duTestEnv) testVideoOnlyFilter(t *testing.T) {
@@ -249,10 +252,10 @@ func (e *duTestEnv) testDurationFilterPersistNavigation(t *testing.T) {
 	}
 }
 
-func (e *duTestEnv) testFileCountsFilter(t *testing.T) {
+func (e *duTestEnv) testEpisodesFilter(t *testing.T) {
 	resp1 := e.doDURequest(t, "/api/du?path=&include_counts=true")
 
-	resp2 := e.doDURequest(t, "/api/du?path=&file_counts=1")
+	resp2 := e.doDURequest(t, "/api/du?path=&episodes=1")
 
 	if resp2.TotalCount > resp1.TotalCount {
 		t.Errorf("Filtered count (%d) should not exceed unfiltered count (%d)",
@@ -260,20 +263,34 @@ func (e *duTestEnv) testFileCountsFilter(t *testing.T) {
 	}
 }
 
-func (e *duTestEnv) testFileCountsFilterPersistNavigation(t *testing.T) {
-	resp1 := e.doDURequest(t, "/api/du?path=&file_counts=1")
+func (e *duTestEnv) testEpisodesFilterPersistNavigation(t *testing.T) {
+	resp1 := e.doDURequest(t, "/api/du?path=&episodes=2-3")
 
-	if len(resp1.Folders) == 0 {
-		t.Fatal("Expected folders at root level with filecounts filter")
+	if len(resp1.Folders) != 1 {
+		t.Fatalf("Expected one matching folder at root level, got %d", len(resp1.Folders))
 	}
 
 	firstFolderPath := resp1.Folders[0].Path
-	resp2 := e.doDURequest(t, "/api/du?path="+firstFolderPath+"&file_counts=1")
+	if firstFolderPath != "/solo" {
+		t.Fatalf("Expected matching folder /solo, got %q", firstFolderPath)
+	}
+	if resp1.Folders[0].Count != 3 {
+		t.Fatalf("Expected matching folder to contain three files, got %d", resp1.Folders[0].Count)
+	}
 
-	totalItems := len(resp2.Folders) + len(resp2.Files)
+	resp2 := e.doDURequest(t, "/api/du?path="+firstFolderPath+"&episodes=2-3")
 
-	if totalItems == 0 && resp2.TotalCount == 0 {
-		t.Skip("No results found, but no error occurred")
+	if len(resp2.Folders) != 1 {
+		t.Fatalf(
+			"Expected one matching folder after navigating to %s, got total=%d folders=%d files=%d",
+			firstFolderPath,
+			resp2.TotalCount,
+			resp2.FolderCount,
+			resp2.FileCount,
+		)
+	}
+	if resp2.Folders[0].Path != "/solo/group" || resp2.Folders[0].Count != 2 {
+		t.Errorf("matching nested folder = %+v, want /solo/group with count 2", resp2.Folders[0])
 	}
 }
 

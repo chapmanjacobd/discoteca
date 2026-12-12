@@ -865,9 +865,8 @@ func subdirBaseArgs(normalizedPrefix string, targetDepth int) []any {
 
 func appendSubdirParentFilter(query string, args []any, normalizedPrefix string, parentList []string) (string, []any) {
 	placeholders := make([]string, len(parentList))
-	for i, p := range parentList {
+	for i := range parentList {
 		placeholders[i] = "?"
-		args = append(args, p)
 	}
 	query += " AND " + duSubdirPathSQL + " IN (" + strings.Join(placeholders, ", ") + ")"
 	args = append(args,
@@ -875,6 +874,9 @@ func appendSubdirParentFilter(query string, args []any, normalizedPrefix string,
 		normalizedPrefix, normalizedPrefix, normalizedPrefix, normalizedPrefix, normalizedPrefix,
 		normalizedPrefix,
 	)
+	for _, p := range parentList {
+		args = append(args, p)
+	}
 	return query, args
 }
 
