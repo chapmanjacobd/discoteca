@@ -13,25 +13,23 @@ var (
 )
 
 func GetMpvWatchSocket() string {
-	home, _ := os.UserHomeDir()
 	if IsWindows {
-		return filepath.Join(home, "AppData", "Roaming", "mpv", "socket")
+		return filepath.Join(userHomeDir(), "AppData", "Roaming", "mpv", "socket")
 	}
 	if IsMac {
-		return filepath.Join(home, "Library", "Application Support", "mpv", "socket")
+		return filepath.Join(userHomeDir(), "Library", "Application Support", "mpv", "socket")
 	}
-	return filepath.Join(home, ".config", "mpv", "socket")
+	return filepath.Join(userConfigBaseDir(), "mpv", "socket")
 }
 
 func GetMpvWatchLaterDir() string {
-	home, _ := os.UserHomeDir()
 	if IsWindows {
-		return filepath.Join(home, "AppData", "Roaming", "mpv", "watch_later")
+		return filepath.Join(userHomeDir(), "AppData", "Roaming", "mpv", "watch_later")
 	}
 	if IsMac {
-		return filepath.Join(home, "Library", "Application Support", "mpv", "watch_later")
+		return filepath.Join(userHomeDir(), "Library", "Application Support", "mpv", "watch_later")
 	}
-	return filepath.Join(home, ".config", "mpv", "watch_later")
+	return filepath.Join(userConfigBaseDir(), "mpv", "watch_later")
 }
 
 func GetCattNowPlayingFile() string {
@@ -39,11 +37,17 @@ func GetCattNowPlayingFile() string {
 }
 
 func GetConfigDir() string {
-	home, _ := os.UserHomeDir()
-	if IsWindows {
-		return filepath.Join(home, "AppData", "Roaming", "disco")
-	}
-	return filepath.Join(home, ".config", "disco")
+	return filepath.Join(userConfigBaseDir(), "disco")
+}
+
+// GetCacheDir returns the application cache directory.
+func GetCacheDir() string {
+	return filepath.Join(userCacheBaseDir(), "disco")
+}
+
+// GetVoskModelDir returns the default location for the Vosk model.
+func GetVoskModelDir() string {
+	return filepath.Join(userCacheBaseDir(), "vosk-model")
 }
 
 // GetDownloadDir returns the default directory for downloaded media.
@@ -53,4 +57,51 @@ func GetDownloadDir() string {
 		return filepath.Join(home, "Downloads", "disco")
 	}
 	return filepath.Join(GetConfigDir(), "downloads")
+}
+
+func userHomeDir() string {
+	home, err := os.UserHomeDir()
+	if err == nil && home != "" {
+		return home
+	}
+	return filepath.Join(os.TempDir(), "disco", "home")
+}
+
+func userConfigBaseDir() string {
+	dir, err := os.UserConfigDir()
+	if err == nil && dir != "" {
+		return dir
+	}
+	return fallbackUserDir("config")
+}
+
+func userCacheBaseDir() string {
+	dir, err := os.UserCacheDir()
+	if err == nil && dir != "" {
+		return dir
+	}
+	return fallbackUserDir("cache")
+}
+
+func fallbackUserDir(kind string) string {
+	home, err := os.UserHomeDir()
+	if err == nil && home != "" {
+		if IsWindows {
+			if kind == "config" {
+				return filepath.Join(home, "AppData", "Roaming")
+			}
+			return filepath.Join(home, "AppData", "Local")
+		}
+		if IsMac {
+			if kind == "config" {
+				return filepath.Join(home, "Library", "Application Support")
+			}
+			return filepath.Join(home, "Library", "Caches")
+		}
+		if kind == "config" {
+			return filepath.Join(home, ".config")
+		}
+		return filepath.Join(home, ".cache")
+	}
+	return filepath.Join(os.TempDir(), "disco", kind)
 }

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chapmanjacobd/discoteca/internal/config"
 	"github.com/chapmanjacobd/discoteca/internal/db"
 	"github.com/chapmanjacobd/discoteca/internal/formatutil"
 	"github.com/chapmanjacobd/discoteca/internal/logging"
@@ -960,7 +961,7 @@ func extractSpeechToTextVosk(ctx context.Context, path string) ([]db.InsertCapti
 	// Create temp directory for model
 	modelDir := os.Getenv("VOSK_MODEL_PATH")
 	if modelDir == "" {
-		modelDir = filepath.Join(os.Getenv("HOME"), ".cache", "vosk-model")
+		modelDir = config.GetVoskModelDir()
 	}
 
 	// Check if model exists

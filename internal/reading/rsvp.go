@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/chapmanjacobd/discoteca/internal/config"
 )
 
 // CountWordsFast estimates word count by counting spaces.
@@ -1279,7 +1281,8 @@ func extractTextFromHTMLFile(path string) (string, error) {
 }
 
 // ConvertEpubToOEB converts EPUB/text documents to HTML format using calibre's ebook-convert.
-// The converted files are stored in ~/.cache/disco with automatic cleanup of files older than 3 days.
+// The converted files are stored in the user's application cache directory with
+// automatic cleanup of files older than 3 days.
 // Returns the path to the converted HTML directory.
 func ConvertEpubToOEB(ctx context.Context, inputPath string) (string, error) {
 	// Check for ebook-convert
@@ -1289,7 +1292,7 @@ func ConvertEpubToOEB(ctx context.Context, inputPath string) (string, error) {
 	}
 
 	// Create cache directory
-	cacheDir := filepath.Join(os.Getenv("HOME"), ".cache", "disco")
+	cacheDir := config.GetCacheDir()
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return "", fmt.Errorf("failed to create cache directory: %w", err)
 	}

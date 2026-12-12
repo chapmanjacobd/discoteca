@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -40,6 +42,7 @@ func TestExtractText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading.ExtractText failed: %v", err)
 	}
+
 	if strings.TrimSpace(text) != content {
 		t.Errorf("expected %q, got %q", content, text)
 	}
@@ -82,6 +85,34 @@ func TestExtractText(t *testing.T) {
 		if err == nil {
 			t.Error("expected error for malformed EPUB, got nil")
 		}
+	}
+}
+
+func TestConvertEpubToOEBUsesXDGCache(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("XDG directory behavior is Linux-specific")
+	}
+
+	binDir := t.TempDir()
+	ebookConvert := filepath.Join(binDir, "ebook-convert")
+	if err := os.WriteFile(ebookConvert, []byte("#!/bin/sh\nmkdir -p \"$2\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	cacheHome := filepath.Join(t.TempDir(), "cache")
+	t.Setenv("XDG_CACHE_HOME", cacheHome)
+	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
+
+	inputPath := filepath.Join(t.TempDir(), "my book.epub")
+	got, err := reading.ConvertEpubToOEB(context.Background(), inputPath)
+	if err != nil {
+		t.Fatalf("reading.ConvertEpubToOEB failed: %v", err)
+	}
+
+	want := filepath.Join(cacheHome, "disco", "my_book")
+	if got != want {
+		t.Errorf("reading.ConvertEpubToOEB() = %q, want %q", got, want)
 	}
 }
 

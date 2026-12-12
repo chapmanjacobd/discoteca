@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -485,6 +487,31 @@ func TestExtractSpeechToText_EngineSelection(t *testing.T) {
 		t.Log("Default engine extraction succeeded")
 	} else {
 		t.Logf("Default engine extraction failed as expected: %v", err)
+	}
+}
+
+func TestExtractSpeechToTextVoskUsesXDGCache(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("XDG directory behavior is Linux-specific")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		if _, err := exec.LookPath("python"); err != nil {
+			t.Skip("python is required to resolve the Vosk model path")
+		}
+	}
+
+	cacheHome := filepath.Join(t.TempDir(), "cache")
+	t.Setenv("XDG_CACHE_HOME", cacheHome)
+	t.Setenv("VOSK_MODEL_PATH", "")
+	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
+
+	_, err := metadata.ExtractSpeechToText(context.Background(), "missing.wav", "vosk")
+	if err == nil {
+		t.Fatal("expected missing Vosk model error")
+	}
+	want := filepath.Join(cacheHome, "vosk-model")
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %q, want it to mention %q", err, want)
 	}
 }
 
