@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,6 +18,8 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/downloader"
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 )
+
+var shutdownGracePeriod = 10 * time.Second
 
 // getOrCreateDBConn retrieves a cached database connection or creates a new one
 func (c *Server) getOrCreateDBConn(ctx context.Context, dbPath string) (*sql.DB, error) {
@@ -280,7 +283,55 @@ func (c *Server) Run(ctx context.Context) error {
 		IdleTimeout:  120 * time.Second,
 	}
 
-	return server.ListenAndServe()
+	return serveHTTP(ctx, server)
+}
+
+func serveHTTP(ctx context.Context, server *http.Server) error {
+	var listenConfig net.ListenConfig
+	listener, err := listenConfig.Listen(ctx, "tcp", server.Addr)
+	if err != nil {
+		return err
+	}
+	return serveHTTPListener(ctx, server, listener)
+}
+
+func serveHTTPListener(ctx context.Context, server *http.Server, listener net.Listener) error {
+	serveErr := make(chan error, 1)
+	go func() {
+		serveErr <- server.Serve(listener)
+	}()
+
+	select {
+	case err := <-serveErr:
+		return normalizeServerError(err)
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownGracePeriod)
+		shutdownErr := server.Shutdown(shutdownCtx)
+		cancel()
+
+		if shutdownErr != nil {
+			_ = server.Close()
+		}
+
+		if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			if shutdownErr != nil {
+				shutdownErr = errors.Join(shutdownErr, err)
+			} else {
+				return err
+			}
+		}
+		if shutdownErr != nil {
+			return fmt.Errorf("graceful server shutdown failed: %w", shutdownErr)
+		}
+		return nil
+	}
+}
+
+func normalizeServerError(err error) error {
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 // searchTimeout returns the configured per-search timeout.

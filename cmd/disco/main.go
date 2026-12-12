@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/alecthomas/kong"
 	_ "github.com/mattn/go-sqlite3"
@@ -27,12 +29,15 @@ func run() int {
 	selfupdate.InitVersionInfo()
 
 	selfupdate.AutoUpdate()
+	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	cli := &CLI{}
 	parser, err := kong.New(cli,
 		kong.Name("disco"),
 		kong.Description("discoteca management tool"),
 		kong.UsageOnError(),
-		kong.BindTo(context.Background(), (*context.Context)(nil)),
+		kong.BindTo(signalCtx, (*context.Context)(nil)),
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to initialize CLI parser: %v\n", err)
@@ -85,7 +90,7 @@ func run() int {
 		return 0
 	}
 
-	ctx, err := parser.Parse(args)
+	parsedCtx, err := parser.Parse(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Parse failed: %v\n", err)
 		return 1
@@ -94,7 +99,7 @@ func run() int {
 	// Configure default logger (Warn level by default)
 	logging.SetupLogging(0)
 
-	err = ctx.Run()
+	err = parsedCtx.Run()
 	if err != nil {
 		logging.Log.Error("Command failed", "error", err)
 		return 1
