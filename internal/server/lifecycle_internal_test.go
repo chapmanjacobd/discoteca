@@ -3,15 +3,223 @@ package server
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
 )
+
+var maintenanceTestDriverID atomic.Uint64
+
+type maintenanceTestDriver struct {
+	queryStarted          chan struct{}
+	queryCanceled         chan struct{}
+	releaseQuery          chan struct{}
+	connClosed            chan struct{}
+	connClosedWhileActive chan struct{}
+}
+
+func (d *maintenanceTestDriver) Open(string) (driver.Conn, error) {
+	return &maintenanceTestConn{driver: d}, nil
+}
+
+type maintenanceTestConn struct {
+	driver     *maintenanceTestDriver
+	queryOnce  sync.Once
+	cancelOnce sync.Once
+	closeOnce  sync.Once
+	active     atomic.Bool
+}
+
+func (c *maintenanceTestConn) Prepare(string) (driver.Stmt, error) {
+	return &maintenanceTestStmt{conn: c}, nil
+}
+
+func (c *maintenanceTestConn) Close() error {
+	c.closeOnce.Do(func() {
+		if c.active.Load() {
+			select {
+			case c.driver.connClosedWhileActive <- struct{}{}:
+			default:
+			}
+		}
+		close(c.driver.connClosed)
+	})
+	return nil
+}
+
+func (c *maintenanceTestConn) Begin() (driver.Tx, error) {
+	return nil, errors.New("maintenance test driver does not support transactions")
+}
+
+func (c *maintenanceTestConn) QueryContext(
+	ctx context.Context,
+	_ []driver.NamedValue,
+) (driver.Rows, error) {
+	return c.queryContext(ctx)
+}
+
+func (c *maintenanceTestConn) queryContext(ctx context.Context) (driver.Rows, error) {
+	c.active.Store(true)
+	defer c.active.Store(false)
+	c.queryOnce.Do(func() { close(c.driver.queryStarted) })
+
+	<-ctx.Done()
+	c.cancelOnce.Do(func() { close(c.driver.queryCanceled) })
+	<-c.driver.releaseQuery
+	return nil, ctx.Err()
+}
+
+type maintenanceTestStmt struct {
+	conn *maintenanceTestConn
+}
+
+func (s *maintenanceTestStmt) Close() error {
+	return nil
+}
+
+func (s *maintenanceTestStmt) NumInput() int {
+	return -1
+}
+
+func (s *maintenanceTestStmt) Exec([]driver.Value) (driver.Result, error) {
+	return nil, errors.New("maintenance test driver does not support statement execution")
+}
+
+func (s *maintenanceTestStmt) Query([]driver.Value) (driver.Rows, error) {
+	return nil, errors.New("maintenance test driver requires a query context")
+}
+
+func (s *maintenanceTestStmt) QueryContext(
+	ctx context.Context,
+	_ []driver.NamedValue,
+) (driver.Rows, error) {
+	return s.conn.queryContext(ctx)
+}
+
+func newMaintenanceTestServer(t *testing.T) (*Server, *maintenanceTestDriver, func()) {
+	t.Helper()
+	maintenanceDriver := &maintenanceTestDriver{
+		queryStarted:          make(chan struct{}),
+		queryCanceled:         make(chan struct{}),
+		releaseQuery:          make(chan struct{}),
+		connClosed:            make(chan struct{}),
+		connClosedWhileActive: make(chan struct{}, 1),
+	}
+	driverName := "server_maintenance_test_" +
+		strconv.FormatUint(maintenanceTestDriverID.Add(1), 10)
+	sql.Register(driverName, maintenanceDriver)
+
+	dbConn, err := sql.Open(driverName, "")
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = dbConn.Close() })
+
+	server := &Server{Databases: []string{"test"}}
+	server.dbCache.Store("test", dbConn)
+	var releaseOnce sync.Once
+	release := func() {
+		releaseOnce.Do(func() { close(maintenanceDriver.releaseQuery) })
+	}
+	t.Cleanup(release)
+	return server, maintenanceDriver, release
+}
+
+func TestRunMaintenanceCancellationWaitsForWorker(t *testing.T) {
+	server, maintenanceDriver, release := newMaintenanceTestServer(t)
+	stopMaintenance, maintenanceDone := server.runMaintenance(context.Background())
+
+	select {
+	case <-maintenanceDriver.queryStarted:
+	case <-time.After(time.Second):
+		t.Fatal("maintenance did not start")
+	}
+
+	stopped := make(chan struct{})
+	var stoppedNormally bool
+	go func() {
+		stoppedNormally = stopMaintenance()
+		close(stopped)
+	}()
+
+	select {
+	case <-maintenanceDriver.queryCanceled:
+	case <-time.After(time.Second):
+		t.Fatal("maintenance did not observe cancellation")
+	}
+	select {
+	case <-stopped:
+		t.Fatal("stopMaintenance returned before maintenance completed")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	release()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("stopMaintenance did not wait for maintenance completion")
+	}
+	if !stoppedNormally {
+		t.Fatal("stopMaintenance reported a forced shutdown after maintenance completed")
+	}
+	select {
+	case <-maintenanceDone:
+	default:
+		t.Fatal("maintenance completion was not reported")
+	}
+
+	if err := server.Close(); err != nil {
+		t.Fatalf("Server.Close() error = %v", err)
+	}
+	select {
+	case <-maintenanceDriver.connClosedWhileActive:
+		t.Fatal("database connection closed while maintenance was active")
+	default:
+	}
+}
+
+func TestRunMaintenanceUsesBoundedForcedShutdown(t *testing.T) {
+	originalGracePeriod := shutdownGracePeriod
+	shutdownGracePeriod = 50 * time.Millisecond
+	defer func() { shutdownGracePeriod = originalGracePeriod }()
+
+	server, maintenanceDriver, release := newMaintenanceTestServer(t)
+	stopMaintenance, maintenanceDone := server.runMaintenance(context.Background())
+
+	select {
+	case <-maintenanceDriver.queryStarted:
+	case <-time.After(time.Second):
+		t.Fatal("maintenance did not start")
+	}
+
+	start := time.Now()
+	server.closeAfterMaintenance(stopMaintenance, maintenanceDone)
+	if elapsed := time.Since(start); elapsed < shutdownGracePeriod {
+		t.Fatalf("forced shutdown completed after %s, before grace period %s", elapsed, shutdownGracePeriod)
+	}
+
+	select {
+	case <-maintenanceDriver.connClosedWhileActive:
+		t.Fatal("database connection closed while maintenance was active")
+	default:
+	}
+
+	release()
+	select {
+	case <-maintenanceDriver.connClosed:
+	case <-time.After(time.Second):
+		t.Fatal("database connection was not closed after maintenance completed")
+	}
+}
 
 func TestServeHTTPReturnsNilAfterContextCancellation(t *testing.T) {
 	listener := testListener(t)

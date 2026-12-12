@@ -160,19 +160,60 @@ func (c *Server) cacheDatabases(ctx context.Context) {
 	}
 }
 
-// runMaintenance runs maintenance on all databases asynchronously
-func (c *Server) runMaintenance(ctx context.Context) {
+// runMaintenance runs maintenance on all databases asynchronously and returns
+// a bounded stop function and the worker completion signal.
+func (c *Server) runMaintenance(ctx context.Context) (func() bool, <-chan struct{}) {
+	maintenanceCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
 	go func() {
+		defer close(done)
 		config := db.DefaultMaintenanceConfig()
 		for _, dbPath := range c.Databases {
+			select {
+			case <-maintenanceCtx.Done():
+				return
+			default:
+			}
+
 			if val, ok := c.dbCache.Load(dbPath); ok {
 				if sqlDB, ok := val.(*sql.DB); ok {
-					if err := db.RunMaintenance(ctx, sqlDB, config, dbPath); err != nil {
+					if err := db.RunMaintenance(maintenanceCtx, sqlDB, config, dbPath); err != nil &&
+						!errors.Is(err, context.Canceled) &&
+						!errors.Is(err, context.DeadlineExceeded) {
 						logging.Log.Error("Maintenance failed", "db", dbPath, "error", err)
 					}
 				}
 			}
 		}
+	}()
+
+	return func() bool {
+		cancel()
+		timer := time.NewTimer(shutdownGracePeriod)
+		defer timer.Stop()
+		select {
+		case <-done:
+			return true
+		case <-timer.C:
+			return false
+		}
+	}, done
+}
+
+// closeAfterMaintenance closes server resources after maintenance stops. If
+// maintenance does not stop within the shutdown grace period, database close
+// is deferred until the worker finishes so it cannot use a closed connection.
+func (c *Server) closeAfterMaintenance(stopMaintenance func() bool, maintenanceDone <-chan struct{}) {
+	if stopMaintenance() {
+		_ = c.Close()
+		return
+	}
+
+	logging.Log.Warn("Database maintenance exceeded shutdown grace period; deferring database close")
+	go func() {
+		<-maintenanceDone
+		_ = c.Close()
 	}()
 }
 
@@ -234,7 +275,6 @@ func (c *Server) openBrowser(ctx context.Context, baseURL string) {
 
 // Run starts the HTTP server
 func (c *Server) Run(ctx context.Context) error {
-	defer c.Close()
 	logging.SetupLogging(c.Verbose)
 	db.InitFtsConfig()
 	db.SetCacheSizeMB(c.DBCacheMB)
@@ -256,7 +296,8 @@ func (c *Server) Run(ctx context.Context) error {
 
 	// Run maintenance on all databases (refresh folder_stats and FTS if needed)
 	// This runs asynchronously so it doesn't block server startup
-	c.runMaintenance(ctx)
+	stopMaintenance, maintenanceDone := c.runMaintenance(ctx)
+	defer c.closeAfterMaintenance(stopMaintenance, maintenanceDone)
 
 	// Check for ffmpeg
 	c.checkFfmpeg()
