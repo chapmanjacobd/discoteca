@@ -86,7 +86,7 @@ func writeScreenshots(sb *strings.Builder) {
 
 func writeRequirements(sb *strings.Builder) {
 	sb.WriteString("## Requirements\n\n")
-	sb.WriteString("- Go 1.26 or newer to build from source\n")
+	sb.WriteString("- Go 1.27.4 or newer to build from source\n")
 	sb.WriteString("- SQLite **3.37.0 or newer** (the schema uses STRICT tables)\n")
 	sb.WriteString("- A SQLite build with FTS5 enabled (`-tags fts5`)\n\n")
 }

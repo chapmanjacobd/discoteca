@@ -53,7 +53,7 @@ Paste an http(s) URL into the search bar and click the download button. Download
 
 ## Requirements
 
-- Go 1.26 or newer to build from source
+- Go 1.27.4 or newer to build from source
 - SQLite **3.37.0 or newer** (the schema uses STRICT tables)
 - A SQLite build with FTS5 enabled (`-tags fts5`)
 

@@ -17,7 +17,7 @@ Extract and add to your PATH, or run directly.
 ### Go Install
 
 ```bash
-go install github.com/chapmanjacobd/discoteca/cmd/disco@latest
+go install -tags fts5 github.com/chapmanjacobd/discoteca/cmd/disco@latest
 ```
 
 **Note**: This requires CGO and appropriate compilers for your platform.
@@ -33,7 +33,7 @@ Discoteca works without any dependencies for basic functionality. The following 
 | Dependency | Purpose | Required For |
 |------------|---------|--------------|
 | **SQLite3** | Database engine | All operations (CGO dependency) |
-| **Go 1.26+** | Build toolchain | Building from source |
+| **Go 1.27.4+** | Build toolchain | Building from source |
 
 ### Optional Dependencies
 
@@ -240,7 +240,7 @@ You can also run discoteca in WSL2:
 ```bash
 # Install in WSL2
 sudo apt install ffmpeg sqlite3
-go install github.com/chapmanjacobd/discoteca/cmd/disco@latest
+go install -tags fts5 github.com/chapmanjacobd/discoteca/cmd/disco@latest
 
 # Access Windows files from WSL
 disco add my.db /mnt/c/Users/YourName/Videos
@@ -278,7 +278,7 @@ Or right-click the app and select "Open" once to approve.
 ### Prerequisites
 
 **All Platforms:**
-- Go 1.26 or later
+- Go 1.27.4 or later
 - Git
 - CGO compiler (varies by platform)
 
@@ -476,7 +476,7 @@ Download the latest release and replace the old binary.
 ### Go Install
 
 ```bash
-go install github.com/chapmanjacobd/discoteca/cmd/disco@latest
+go install -tags fts5 github.com/chapmanjacobd/discoteca/cmd/disco@latest
 ```
 
 ### Built-in Update Command
