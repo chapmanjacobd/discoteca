@@ -88,11 +88,7 @@ func Migrate(ctx context.Context, db *sql.DB) (migrationErr error) {
 		return err
 	}
 
-	if err := checkForeignKeys(ctx, conn); err != nil {
-		return err
-	}
-
-	return nil
+	return checkForeignKeys(ctx, conn)
 }
 
 func runMigrations(ctx context.Context, db dbExecer) error {

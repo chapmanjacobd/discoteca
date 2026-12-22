@@ -379,11 +379,10 @@ func serveHTTPListener(ctx context.Context, server *http.Server, listener net.Li
 		}
 
 		if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
-			if shutdownErr != nil {
-				shutdownErr = errors.Join(shutdownErr, err)
-			} else {
+			if shutdownErr == nil {
 				return err
 			}
+			shutdownErr = errors.Join(shutdownErr, err)
 		}
 		if shutdownErr != nil {
 			return fmt.Errorf("graceful server shutdown failed: %w", shutdownErr)

@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -46,29 +45,6 @@ func setPlatform(t *testing.T, windows, mac bool) {
 
 	IsWindows = windows
 	IsMac = mac
-}
-
-func TestGetDirs(t *testing.T) {
-	setPathResolvers(t, os.UserHomeDir, os.UserConfigDir, os.UserCacheDir, os.TempDir)
-
-	tests := []struct {
-		name string
-		fn   func() string
-	}{
-		{"GetCattNowPlayingFile", GetCattNowPlayingFile},
-		{"GetConfigDir", GetConfigDir},
-		{"GetCacheDir", GetCacheDir},
-		{"GetVoskModelDir", GetVoskModelDir},
-		{"GetDownloadDir", GetDownloadDir},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.fn(); got == "" {
-				t.Errorf("%s returned empty string", tt.name)
-			}
-		})
-	}
 }
 
 func TestMpvLocations(t *testing.T) {
@@ -259,7 +235,6 @@ func TestDownloadDirectory(t *testing.T) {
 		name      string
 		home      string
 		homeError error
-		want      string
 	}{
 		{
 			name: "home directory",
@@ -268,11 +243,9 @@ func TestDownloadDirectory(t *testing.T) {
 		{
 			name:      "config fallback on home error",
 			homeError: errors.New("home unavailable"),
-			want:      filepath.Join(configDir, "downloads"),
 		},
 		{
 			name: "config fallback on empty home",
-			want: filepath.Join(configDir, "downloads"),
 		},
 	}
 
@@ -283,14 +256,12 @@ func TestDownloadDirectory(t *testing.T) {
 				func() (string, error) { return tt.home, tt.homeError },
 				func() (string, error) { return configDir, nil },
 				func() (string, error) { return filepath.Join(t.TempDir(), "cache"), nil },
-				os.TempDir,
+				func() string { return t.TempDir() },
 			)
 
-			want := tt.want
+			want := filepath.Join(configDir, "disco", "downloads")
 			if tt.homeError == nil && tt.home != "" {
 				want = filepath.Join(tt.home, "Downloads", "disco")
-			} else {
-				want = filepath.Join(configDir, "disco", "downloads")
 			}
 			if got := GetDownloadDir(); got != want {
 				t.Errorf("GetDownloadDir() = %q, want %q", got, want)

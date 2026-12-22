@@ -64,10 +64,10 @@ func (c *maintenanceTestConn) QueryContext(
 	ctx context.Context,
 	_ []driver.NamedValue,
 ) (driver.Rows, error) {
-	return c.queryContext(ctx)
+	return c.queryContextInternal(ctx)
 }
 
-func (c *maintenanceTestConn) queryContext(ctx context.Context) (driver.Rows, error) {
+func (c *maintenanceTestConn) queryContextInternal(ctx context.Context) (driver.Rows, error) {
 	c.active.Store(true)
 	defer c.active.Store(false)
 	c.queryOnce.Do(func() { close(c.driver.queryStarted) })
@@ -102,7 +102,7 @@ func (s *maintenanceTestStmt) QueryContext(
 	ctx context.Context,
 	_ []driver.NamedValue,
 ) (driver.Rows, error) {
-	return s.conn.queryContext(ctx)
+	return s.conn.queryContextInternal(ctx)
 }
 
 func newMaintenanceTestServer(t *testing.T) (*Server, *maintenanceTestDriver, func()) {

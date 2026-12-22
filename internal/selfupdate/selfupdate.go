@@ -62,9 +62,7 @@ func AutoUpdate(ctx context.Context) {
 	// "don't check on startup" - wait 15 minutes before the first potential check
 	// and add some jitter to further distribute load.
 	initialDelay := 15*time.Minute + time.Duration(rand.Int64N(int64(15*time.Minute)))
-	go autoUpdateLoop(ctx, initialDelay, 24*time.Hour, func(ctx context.Context) bool {
-		return MaybeUpdate(ctx)
-	})
+	go autoUpdateLoop(ctx, initialDelay, 24*time.Hour, MaybeUpdate)
 }
 
 func autoUpdateLoop(ctx context.Context, initialDelay, interval time.Duration, update func(context.Context) bool) {
