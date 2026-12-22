@@ -17,6 +17,18 @@ disco serve library.db
 
 Paste an http(s) URL into the search bar and click the download button. Downloads use `lb`, or `lb-wrapper` when `lb` is unavailable. Set `--download-command` to choose a command and `--download-dir` to change the output directory. Downloaded files are imported into the selected database automatically. Downloads are disabled with `--read-only`.
 
+## Uploads
+
+Uploads are disabled unless an upload directory is configured:
+
+```bash
+disco serve library.db --upload-dir ./uploads
+curl -F file=@movie.mp4 http://127.0.0.1:5555/api/upload
+curl http://127.0.0.1:5555/api/upload
+```
+
+Send one file as the `file` field in a `multipart/form-data` `POST` to `/api/upload`; use `?db=/path/to/library.db` to select a database, or omit it to use the first configured database. The file is streamed to the upload directory and imported asynchronously. `GET /api/upload` returns the current or most recent upload status. One upload runs at a time and each file is limited to 50 GiB. There is no upload format allowlist; files unsupported by metadata extraction remain in the upload directory with an import count of zero. Uploads are disabled with `--read-only`.
+
 ## Screenshots
 
 ### Grid View
@@ -3869,6 +3881,8 @@ Flags:
         Downloader command: auto, lb, lb-wrapper, or a path
   --download-dir
         Directory for downloaded media (default: ~/Downloads/disco)
+  --upload-dir
+        Upload directory (enables uploads)
   --kiwix-host
         Host of the externally managed kiwix-serve
   --kiwix-port

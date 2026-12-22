@@ -23,6 +23,8 @@ type DatabaseInfo struct {
 	DownloadAvailable bool     `json:"download_available"`
 	DownloadCommand   string   `json:"download_command,omitempty"`
 	DownloadDir       string   `json:"download_dir,omitempty"`
+	UploadAvailable   bool     `json:"upload_available"`
+	UploadDir         string   `json:"upload_dir,omitempty"`
 }
 
 type PlayResponse struct {

@@ -17,6 +17,7 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/db"
 	"github.com/chapmanjacobd/discoteca/internal/downloader"
 	"github.com/chapmanjacobd/discoteca/internal/logging"
+	"github.com/chapmanjacobd/discoteca/internal/uploader"
 )
 
 var shutdownGracePeriod = 10 * time.Second
@@ -110,6 +111,9 @@ func (c *Server) execDB(ctx context.Context, dbPath string, fn func(ctx context.
 func (c *Server) Close() error {
 	if c.downloadManager != nil {
 		c.downloadManager.Close()
+	}
+	if c.uploadManager != nil {
+		c.uploadManager.Close()
 	}
 	var errs []error
 	c.dbCache.Range(func(key, value any) bool {
@@ -234,6 +238,25 @@ func (c *Server) initDownloader() {
 	logging.Log.Info("Downloads enabled", "command", cfg.Command, "kind", cfg.Kind, "dir", cfg.DownloadDir)
 }
 
+// initUploader enables uploads only when --upload-dir is provided.
+func (c *Server) initUploader() {
+	dir := strings.TrimSpace(c.UploadDir)
+	if dir == "" {
+		return
+	}
+	if c.ReadOnly {
+		logging.Log.Warn("Uploads disabled in read-only mode")
+		return
+	}
+	manager, err := uploader.NewManager(dir)
+	if err != nil {
+		logging.Log.Warn("Uploads disabled", "error", err)
+		return
+	}
+	c.uploadManager = manager
+	logging.Log.Info("Uploads enabled", "dir", manager.Config().UploadDir)
+}
+
 // checkFfmpeg checks if ffmpeg is available in PATH
 func (c *Server) checkFfmpeg() {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
@@ -304,6 +327,7 @@ func (c *Server) Run(ctx context.Context) error {
 
 	// Enable URL downloads when a downloader command is available.
 	c.initDownloader()
+	c.initUploader()
 
 	handler := c.Mux()
 

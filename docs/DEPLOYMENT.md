@@ -76,6 +76,7 @@ All flags apply to the `serve` subcommand.
 |---|---|---|
 | `--host` | `127.0.0.1` | Listen address. Use `0.0.0.0` to accept connections from other hosts. |
 | `--port` | `5555` | Listen port. |
+| `--upload-dir` | off | Enable one-file multipart uploads into this directory; uploaded files are imported automatically. |
 | `--search-timeout` | `15s` | Upper bound for one `/api/query` request, including waiting for a search slot. |
 | `--max-concurrent-searches` | `4` | Concurrent `/api/query` searches. Extra requests wait, then receive `503` when the timeout expires. Use `0` to disable the limit. |
 | `--max-limit` | `1000` | Largest `limit` a client may request per database. Negative limits and offsets are ignored. |
@@ -99,6 +100,15 @@ journalctl -u disco -f
 
 On a small host, lower `--db-cache-mb`, keep `--max-concurrent-searches` at 1
 or 2, and avoid serving multiple large databases at once.
+
+Uploads are disabled unless `--upload-dir` is set. The upload endpoint accepts
+one multipart file at a time, writes it to the configured directory with
+bounded memory, and imports it asynchronously. One upload runs at a time and
+each file is limited to 50 GiB. There is no upload format allowlist; files
+unsupported by metadata extraction remain in the upload directory with an
+import count of zero. Discoteca has no application-level authentication, so
+keep the default loopback bind or put authentication in a trusted reverse
+proxy before enabling uploads remotely.
 
 ## Multiple databases
 

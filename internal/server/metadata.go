@@ -78,6 +78,10 @@ func (c *Server) HandleDatabases(w http.ResponseWriter, _ *http.Request) {
 		resp.DownloadCommand = string(cfg.Kind)
 		resp.DownloadDir = cfg.DownloadDir
 	}
+	if c.uploadManager != nil {
+		resp.UploadAvailable = true
+		resp.UploadDir = c.uploadManager.Config().UploadDir
+	}
 	sendJSON(w, http.StatusOK, resp)
 }
 

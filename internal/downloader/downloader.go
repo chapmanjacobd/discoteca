@@ -18,10 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/chapmanjacobd/discoteca/internal/db"
+	"github.com/chapmanjacobd/discoteca/internal/ingest"
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/media"
-	"github.com/chapmanjacobd/discoteca/internal/metadata"
 )
 
 // State values reported by a download job.
@@ -558,43 +557,5 @@ func isAuxiliaryImage(base string) bool {
 }
 
 func importFiles(ctx context.Context, dbPath string, paths []string) (int, error) {
-	if strings.TrimSpace(dbPath) == "" {
-		return 0, errors.New("no target database was selected")
-	}
-
-	sqlDB, queries, err := db.ConnectWithInit(ctx, dbPath)
-	if err != nil {
-		return 0, fmt.Errorf("failed to open target database: %w", err)
-	}
-	defer sqlDB.Close()
-
-	mediaBatch := make([]db.UpsertMediaParams, 0, len(paths))
-	captionBatch := make([]db.InsertCaptionParams, 0, len(paths))
-	for _, path := range paths {
-		extracted, extractErr := metadata.Extract(ctx, path, metadata.ExtractOptions{ScanSubtitles: true})
-		if extractErr != nil {
-			logging.Log.Warn("Failed to import downloaded media", "path", path, "error", extractErr)
-			continue
-		}
-		mediaBatch = append(mediaBatch, extracted.Media)
-		captionBatch = append(captionBatch, extracted.Captions...)
-	}
-	if len(mediaBatch) == 0 {
-		return 0, nil
-	}
-
-	if err := queries.BulkUpsertMedia(ctx, mediaBatch); err != nil {
-		return 0, fmt.Errorf("failed to upsert downloaded media: %w", err)
-	}
-	if err := queries.BulkInsertCaptions(ctx, captionBatch); err != nil {
-		return 0, fmt.Errorf("failed to insert downloaded captions: %w", err)
-	}
-
-	if err := db.RebuildFTS(ctx, sqlDB, dbPath); err != nil {
-		logging.Log.Warn("Failed to rebuild FTS after download", "error", err)
-	}
-	if err := db.RefreshFolderStats(ctx, sqlDB); err != nil {
-		logging.Log.Warn("Failed to refresh folder_stats after download", "error", err)
-	}
-	return len(mediaBatch), nil
+	return ingest.ImportFiles(ctx, dbPath, paths)
 }
