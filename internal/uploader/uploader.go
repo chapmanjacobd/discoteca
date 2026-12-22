@@ -257,7 +257,13 @@ func (m *Manager) fail(j *job, errorMessage string) {
 	close(j.done)
 }
 
-func copyFile(ctx context.Context, dst io.Writer, src io.Reader, maxBytes int64, onProgress func(int64)) (int64, error) {
+func copyFile(
+	ctx context.Context,
+	dst io.Writer,
+	src io.Reader,
+	maxBytes int64,
+	onProgress func(int64),
+) (int64, error) {
 	buf := make([]byte, 256*1024)
 	var total int64
 	for {

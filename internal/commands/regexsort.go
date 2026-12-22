@@ -28,16 +28,14 @@ type RegexSortCmd struct {
 func (c *RegexSortCmd) Run(ctx context.Context) error {
 	logging.SetupLogging(c.Verbose)
 	flags := models.GlobalFlags{
-		CoreFlags: c.CoreFlags,
-		TextFlags: models.TextFlags{
-			Regexs:     c.Regexs,
-			WordSorts:  c.WordSorts,
-			LineSorts:  c.LineSorts,
-			Preprocess: c.Preprocess,
-			StopWords:  c.StopWords,
-			Duplicates: c.Duplicates,
-			UniqueOnly: c.UniqueOnly,
-		},
+		CoreFlags:  c.CoreFlags,
+		Regexs:     c.Regexs,
+		WordSorts:  c.WordSorts,
+		LineSorts:  c.LineSorts,
+		Preprocess: c.Preprocess,
+		StopWords:  c.StopWords,
+		Duplicates: c.Duplicates,
+		UniqueOnly: c.UniqueOnly,
 	}
 
 	var lines []string

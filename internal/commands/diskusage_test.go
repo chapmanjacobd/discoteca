@@ -22,9 +22,7 @@ func TestDiskUsageCmd_Run(t *testing.T) {
 
 	t.Run("DefaultDU", func(t *testing.T) {
 		cmd := &commands.DiskUsageCmd{
-			PrintCmd: commands.PrintCmd{
-				Args: []string{fixture.DBPath},
-			},
+			Args: []string{fixture.DBPath},
 		}
 		cmd.AfterApply()
 		if err := cmd.Run(context.Background()); err != nil {

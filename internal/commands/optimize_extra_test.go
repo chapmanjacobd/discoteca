@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -27,7 +26,7 @@ func TestOptimizeCmd_SimulateLeavesDatabaseUnchanged(t *testing.T) {
 
 	cmd := &commands.OptimizeCmd{
 		Databases: []string{fixture.DBPath},
-		CoreFlags: models.CoreFlags{Simulate: true},
+		Simulate:  true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("OptimizeCmd failed: %v", err)

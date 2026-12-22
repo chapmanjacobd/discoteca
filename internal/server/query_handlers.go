@@ -299,14 +299,12 @@ func (c *Server) appendCaptionRows(
 			path := row.MediaPath
 			if _, ok := aggregated[path]; !ok {
 				aggregated[path] = &models.MediaWithDB{
-					Media: models.Media{
-						Path:      path,
-						MediaType: models.NullStringPtr(row.MediaType),
-						Title:     models.NullStringPtr(row.Title),
-						Size:      models.NullInt64Ptr(row.Size),
-						Duration:  models.NullInt64Ptr(row.Duration),
-					},
-					DB: dbPath,
+					Path:      path,
+					MediaType: models.NullStringPtr(row.MediaType),
+					Title:     models.NullStringPtr(row.Title),
+					Size:      models.NullInt64Ptr(row.Size),
+					Duration:  models.NullInt64Ptr(row.Duration),
+					DB:        dbPath,
 				}
 			}
 			stat := aggregated[path]
@@ -326,13 +324,11 @@ func (c *Server) appendCaptionRows(
 			path := row.MediaPath
 			stat := aggregated[path]
 			m := models.MediaWithDB{
-				Media: models.Media{
-					Path:      path,
-					MediaType: models.NullStringPtr(row.MediaType),
-					Title:     models.NullStringPtr(row.Title),
-					Size:      models.NullInt64Ptr(row.Size),
-					Duration:  models.NullInt64Ptr(row.Duration),
-				},
+				Path:            path,
+				MediaType:       models.NullStringPtr(row.MediaType),
+				Title:           models.NullStringPtr(row.Title),
+				Size:            models.NullInt64Ptr(row.Size),
+				Duration:        models.NullInt64Ptr(row.Duration),
 				DB:              dbPath,
 				CaptionText:     row.Text.String,
 				CaptionTime:     row.Time.Float64,
@@ -344,11 +340,9 @@ func (c *Server) appendCaptionRows(
 	} else {
 		for _, row := range rows {
 			m := models.MediaWithDB{
-				Media: models.Media{
-					Path:      row.MediaPath,
-					MediaType: models.NullStringPtr(row.MediaType),
-					Title:     models.NullStringPtr(row.Title),
-				},
+				Path:        row.MediaPath,
+				MediaType:   models.NullStringPtr(row.MediaType),
+				Title:       models.NullStringPtr(row.Title),
 				DB:          dbPath,
 				CaptionText: row.Text.String,
 				CaptionTime: row.Time.Float64,

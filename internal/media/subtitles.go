@@ -86,14 +86,14 @@ func ExtractSubtitleInfo(subPath string) (displayName, languageCode, codec strin
 	// Pattern 1: movie.<lang>.ext or movie_<lang>.ext
 	// Look for the last separator (dot or underscore) before the extension
 	// Check dot separator first (most common)
-	dotIdx := strings.LastIndex(nameWithoutExt, ".")
+	_, after, ok := strings.CutLast(nameWithoutExt, ".")
 	underscoreIdx := strings.LastIndex(nameWithoutExt, "_")
 
 	var langCode string
 
 	// Try dot first
-	if dotIdx != -1 {
-		potentialLang := nameWithoutExt[dotIdx+1:]
+	if ok {
+		potentialLang := after
 		if IsLanguageCode(potentialLang) {
 			langCode = strings.ToLower(potentialLang)
 		}
@@ -109,9 +109,9 @@ func ExtractSubtitleInfo(subPath string) (displayName, languageCode, codec strin
 
 	// Try to parse full language names from dash notation (e.g., "movie - English.srt")
 	if langCode == "" {
-		dashIdx := strings.LastIndex(nameWithoutExt, " - ")
-		if dashIdx != -1 {
-			potentialLang := nameWithoutExt[dashIdx+3:]
+		_, after, ok := strings.CutLast(nameWithoutExt, " - ")
+		if ok {
+			potentialLang := after
 			// Try to match full language name directly
 			code := GetLanguageCode(potentialLang)
 			if code != "" {

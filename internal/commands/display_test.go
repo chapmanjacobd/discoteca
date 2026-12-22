@@ -56,9 +56,7 @@ func TestInteractiveDecision_ReturnsError(t *testing.T) {
 			// Full integration testing with stdin mocking would require more setup
 			flags := models.GlobalFlags{}
 			media := models.MediaWithDB{
-				Media: models.Media{
-					Path: "/test/path.mp4",
-				},
+				Path: "/test/path.mp4",
 			}
 
 			// We can't easily test the interactive input without mocking stdin

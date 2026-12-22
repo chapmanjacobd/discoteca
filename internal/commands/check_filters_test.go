@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -33,8 +32,8 @@ func TestCheckCmd_FiltersRowsBeforeMarkingDeleted(t *testing.T) {
 	dbConn.Close()
 
 	cmd := &commands.CheckCmd{
-		Args:             []string{fixture.DBPath},
-		MediaFilterFlags: models.MediaFilterFlags{VideoOnly: true},
+		Args:      []string{fixture.DBPath},
+		VideoOnly: true,
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatal(err)

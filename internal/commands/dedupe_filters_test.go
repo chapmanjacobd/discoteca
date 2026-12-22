@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -80,10 +79,10 @@ func TestDedupeCmd_MediaTypeFilter(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.DedupeCmd{
-		Databases:        []string{fixture.DBPath},
-		CoreFlags:        models.CoreFlags{NoConfirm: true},
-		MediaFilterFlags: models.MediaFilterFlags{VideoOnly: true},
-		DedupeFlags:      models.DedupeFlags{TitleOnly: true},
+		Databases: []string{fixture.DBPath},
+		NoConfirm: true,
+		VideoOnly: true,
+		TitleOnly: true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("DedupeCmd failed: %v", err)
@@ -110,11 +109,9 @@ func TestDedupeCmd_ExcludedPath(t *testing.T) {
 
 	cmd := &commands.DedupeCmd{
 		Databases: []string{fixture.DBPath},
-		CoreFlags: models.CoreFlags{NoConfirm: true},
-		PathFilterFlags: models.PathFilterFlags{
-			Exclude: []string{filepath.Join(dir, "excluded")},
-		},
-		DedupeFlags: models.DedupeFlags{TitleOnly: true},
+		NoConfirm: true,
+		Exclude:   []string{filepath.Join(dir, "excluded")},
+		TitleOnly: true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("DedupeCmd failed: %v", err)
@@ -137,12 +134,10 @@ func TestDedupeCmd_TimeFilter(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.DedupeCmd{
-		Databases: []string{fixture.DBPath},
-		CoreFlags: models.CoreFlags{NoConfirm: true},
-		TimeFilterFlags: models.TimeFilterFlags{
-			ModifiedAfter: "2999-01-01",
-		},
-		DedupeFlags: models.DedupeFlags{TitleOnly: true},
+		Databases:     []string{fixture.DBPath},
+		NoConfirm:     true,
+		ModifiedAfter: "2999-01-01",
+		TitleOnly:     true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("DedupeCmd failed: %v", err)
@@ -165,10 +160,10 @@ func TestDedupeCmd_OnlyDeleted(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.DedupeCmd{
-		Databases:    []string{fixture.DBPath},
-		CoreFlags:    models.CoreFlags{NoConfirm: true},
-		DeletedFlags: models.DeletedFlags{OnlyDeleted: true},
-		DedupeFlags:  models.DedupeFlags{TitleOnly: true},
+		Databases:   []string{fixture.DBPath},
+		NoConfirm:   true,
+		OnlyDeleted: true,
+		TitleOnly:   true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("DedupeCmd failed: %v", err)
@@ -204,10 +199,10 @@ func TestDedupeCmd_FilterWithArgumentsStillFindsCandidates(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.DedupeCmd{
-		Databases:   []string{fixture.DBPath},
-		CoreFlags:   models.CoreFlags{NoConfirm: true},
-		FilterFlags: models.FilterFlags{Size: []string{">1B"}},
-		DedupeFlags: models.DedupeFlags{TitleOnly: true},
+		Databases: []string{fixture.DBPath},
+		NoConfirm: true,
+		Size:      []string{">1B"},
+		TitleOnly: true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("DedupeCmd failed: %v", err)

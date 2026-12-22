@@ -1728,24 +1728,22 @@ func appendRelatedMedia(media *[]models.MediaWithDB, relatedRows []relatedMediaR
 
 func relatedRowToMedia(row relatedMediaRow) models.MediaWithDB {
 	return models.MediaWithDB{
-		Media: models.Media{
-			Path:           row.Path,
-			Title:          models.NullStringPtr(row.Title),
-			Size:           models.NullInt64Ptr(row.Size),
-			Duration:       models.NullInt64Ptr(row.Duration),
-			VideoCount:     models.NullInt64Ptr(row.VideoCount),
-			AudioCount:     models.NullInt64Ptr(row.AudioCount),
-			SubtitleCount:  models.NullInt64Ptr(row.SubtitleCount),
-			PlayCount:      models.NullInt64Ptr(row.PlayCount),
-			Playhead:       models.NullInt64Ptr(row.Playhead),
-			TimeCreated:    models.NullInt64Ptr(row.TimeCreated),
-			TimeModified:   models.NullInt64Ptr(row.TimeModified),
-			TimeDownloaded: models.NullInt64Ptr(row.TimeDownloaded),
-			TimeLastPlayed: models.NullInt64Ptr(row.TimeLastPlayed),
-			Score:          models.NullFloat64Ptr(row.Score),
-			MediaType:      models.NullStringPtr(row.MediaType),
-		},
-		DB: row.DB,
+		Path:           row.Path,
+		Title:          models.NullStringPtr(row.Title),
+		Size:           models.NullInt64Ptr(row.Size),
+		Duration:       models.NullInt64Ptr(row.Duration),
+		VideoCount:     models.NullInt64Ptr(row.VideoCount),
+		AudioCount:     models.NullInt64Ptr(row.AudioCount),
+		SubtitleCount:  models.NullInt64Ptr(row.SubtitleCount),
+		PlayCount:      models.NullInt64Ptr(row.PlayCount),
+		Playhead:       models.NullInt64Ptr(row.Playhead),
+		TimeCreated:    models.NullInt64Ptr(row.TimeCreated),
+		TimeModified:   models.NullInt64Ptr(row.TimeModified),
+		TimeDownloaded: models.NullInt64Ptr(row.TimeDownloaded),
+		TimeLastPlayed: models.NullInt64Ptr(row.TimeLastPlayed),
+		Score:          models.NullFloat64Ptr(row.Score),
+		MediaType:      models.NullStringPtr(row.MediaType),
+		DB:             row.DB,
 	}
 }
 
@@ -2339,13 +2337,11 @@ func (qe *QueryExecutor) GroupByParent(allMedia []models.MediaWithDB, flags mode
 	result := make([]models.MediaWithDB, 0, len(groups))
 	for _, g := range groups {
 		m := models.MediaWithDB{
-			Media: models.Media{
-				Path:      g.RepresentativePath,
-				MediaType: g.RepresentativeMediaType,
-				Size:      &g.TotalSize,
-				Duration:  &g.TotalDuration,
-				Title:     &g.ParentPath,
-			},
+			Path:          g.RepresentativePath,
+			MediaType:     g.RepresentativeMediaType,
+			Size:          &g.TotalSize,
+			Duration:      &g.TotalDuration,
+			Title:         &g.ParentPath,
 			DB:            g.DB,
 			EpisodeCount:  g.EpisodeCount,
 			TotalSize:     g.TotalSize,

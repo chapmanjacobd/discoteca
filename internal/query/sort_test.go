@@ -210,15 +210,13 @@ func TestGetSortValueFloat64(t *testing.T) {
 	size := int64(1024)
 
 	m := models.MediaWithDB{
-		Media: models.Media{
-			VideoCount:     &videoCount,
-			AudioCount:     &audioCount,
-			PlayCount:      &playCount,
-			Playhead:       &playhead,
-			Duration:       &duration,
-			Size:           &size,
-			TimeLastPlayed: nil,
-		},
+		VideoCount:     &videoCount,
+		AudioCount:     &audioCount,
+		PlayCount:      &playCount,
+		Playhead:       &playhead,
+		Duration:       &duration,
+		Size:           &size,
+		TimeLastPlayed: nil,
 	}
 
 	tests := []struct {
@@ -249,11 +247,9 @@ func TestGetSortValueString(t *testing.T) {
 	mtype := "video"
 
 	m := models.MediaWithDB{
-		Media: models.Media{
-			Path:      path,
-			Title:     &title,
-			MediaType: &mtype,
-		},
+		Path:      path,
+		Title:     &title,
+		MediaType: &mtype,
 	}
 
 	tests := []struct {
@@ -284,19 +280,15 @@ func TestCompareSortFields(t *testing.T) {
 	audioCount2 := int64(0)
 
 	m1 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/a.mp4",
-			VideoCount: &videoCount1,
-			AudioCount: &audioCount1,
-		},
+		Path:       "/path/a.mp4",
+		VideoCount: &videoCount1,
+		AudioCount: &audioCount1,
 	}
 
 	m2 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/b.mp4",
-			VideoCount: &videoCount2,
-			AudioCount: &audioCount2,
-		},
+		Path:       "/path/b.mp4",
+		VideoCount: &videoCount2,
+		AudioCount: &audioCount2,
 	}
 
 	media := []models.MediaWithDB{m1, m2}
@@ -353,24 +345,18 @@ func TestSortAdvanced(t *testing.T) {
 	videoCount3 := int64(0)
 
 	m1 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/c.mp4",
-			VideoCount: &videoCount1,
-		},
+		Path:       "/path/c.mp4",
+		VideoCount: &videoCount1,
 	}
 
 	m2 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/a.mp4",
-			VideoCount: &videoCount2,
-		},
+		Path:       "/path/a.mp4",
+		VideoCount: &videoCount2,
 	}
 
 	m3 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/b.mp4",
-			VideoCount: &videoCount3,
-		},
+		Path:       "/path/b.mp4",
+		VideoCount: &videoCount3,
 	}
 
 	tests := []struct {
@@ -421,17 +407,13 @@ func TestReverseXklbSort(t *testing.T) {
 	videoCount2 := int64(1)
 
 	m1 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/a.mp4",
-			VideoCount: &videoCount1,
-		},
+		Path:       "/path/a.mp4",
+		VideoCount: &videoCount1,
 	}
 
 	m2 := models.MediaWithDB{
-		Media: models.Media{
-			Path:       "/path/b.mp4",
-			VideoCount: &videoCount2,
-		},
+		Path:       "/path/b.mp4",
+		VideoCount: &videoCount2,
 	}
 
 	// With reverse_xklb, audio-only (video_count=0) should come before videos

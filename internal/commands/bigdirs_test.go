@@ -24,9 +24,7 @@ func TestBigDirsCmd_Run(t *testing.T) {
 	}
 
 	cmd := &commands.BigDirsCmd{
-		PrintCmd: commands.PrintCmd{
-			Databases: []string{fixture.DBPath},
-		},
+		Databases: []string{fixture.DBPath},
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("commands.BigDirsCmd failed: %v", err)

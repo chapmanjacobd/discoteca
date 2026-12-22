@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -275,8 +274,8 @@ func TestAddCmd_SimulateWritesNothing(t *testing.T) {
 	}
 
 	cmd := &commands.AddCmd{
-		CoreFlags: models.CoreFlags{Simulate: true},
-		Args:      []string{fixture.DBPath, scanDir},
+		Simulate: true,
+		Args:     []string{fixture.DBPath, scanDir},
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatalf("AfterApply failed: %v", err)

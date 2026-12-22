@@ -185,6 +185,7 @@ func (c *Server) runMaintenance(ctx context.Context) (func() bool, <-chan struct
 					if err := db.RunMaintenance(maintenanceCtx, sqlDB, config, dbPath); err != nil &&
 						!errors.Is(err, context.Canceled) &&
 						!errors.Is(err, context.DeadlineExceeded) {
+
 						logging.Log.Error("Maintenance failed", "db", dbPath, "error", err)
 					}
 				}
@@ -377,7 +378,6 @@ func serveHTTPListener(ctx context.Context, server *http.Server, listener net.Li
 		if shutdownErr != nil {
 			_ = server.Close()
 		}
-
 		if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
 			if shutdownErr == nil {
 				return err

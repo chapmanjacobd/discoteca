@@ -146,8 +146,8 @@ func TestDefaultSortUsesRealCountsAndMatchesAcrossDBs(t *testing.T) {
 
 	ctx := context.Background()
 	flags := models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true},
-		SortFlags:  models.SortFlags{SortBy: "default"},
+		All:    true,
+		SortBy: "default",
 	}
 	got, err := query.MediaQuery(ctx, []string{single}, flags)
 	if err != nil {
@@ -191,8 +191,8 @@ func TestOneDBAndTwoDBReturnSameOrder(t *testing.T) {
 	}
 
 	flags := models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true},
-		SortFlags:  models.SortFlags{SortBy: "default"},
+		All:    true,
+		SortBy: "default",
 	}
 	one, err := query.MediaQuery(ctx, []string{combined}, flags)
 	if err != nil {
@@ -216,8 +216,8 @@ func TestPaginationAndReverseUseFinalOrder(t *testing.T) {
 	ctx := context.Background()
 
 	flags := models.GlobalFlags{
-		QueryFlags: models.QueryFlags{Limit: 2},
-		SortFlags:  models.SortFlags{SortBy: "play_count desc"},
+		Limit:  2,
+		SortBy: "play_count desc",
 	}
 	got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {
@@ -226,8 +226,8 @@ func TestPaginationAndReverseUseFinalOrder(t *testing.T) {
 	assertPaths(t, got, []string{"/x/d", "/x/b"})
 
 	flags = models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true, Offset: 3},
-		SortFlags:  models.SortFlags{SortBy: "path"},
+		All: true, Offset: 3,
+		SortBy: "path",
 	}
 	got, err = query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {
@@ -236,8 +236,8 @@ func TestPaginationAndReverseUseFinalOrder(t *testing.T) {
 	assertPaths(t, got, []string{"/x/d", "/x/e"})
 
 	flags = models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true},
-		SortFlags:  models.SortFlags{SortBy: "path", Reverse: true},
+		All:    true,
+		SortBy: "path", Reverse: true,
 	}
 	got, err = query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {
@@ -248,8 +248,8 @@ func TestPaginationAndReverseUseFinalOrder(t *testing.T) {
 
 func TestBuildQueryOffsetWithoutLimit(t *testing.T) {
 	fb := query.NewFilterBuilder(models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true, Offset: 5},
-		SortFlags:  models.SortFlags{SortBy: "path"},
+		All: true, Offset: 5,
+		SortBy: "path",
 	})
 	got, _ := fb.BuildQuery(context.Background(), "*")
 	if !strings.Contains(got, "LIMIT -1 OFFSET 5") {
@@ -264,13 +264,13 @@ func TestPercentileValidation(t *testing.T) {
 	dbs := []string{dbPath}
 
 	for _, bad := range []string{"p200-300", "p100-200", "p50-10", "pfoo-bar"} {
-		flags := models.GlobalFlags{FilterFlags: models.FilterFlags{Size: []string{bad}}}
+		flags := models.GlobalFlags{Size: []string{bad}}
 		if _, err := query.ResolvePercentileFlags(ctx, dbs, flags); err == nil {
 			t.Errorf("expected error for %q", bad)
 		}
 	}
 
-	flags := models.GlobalFlags{FilterFlags: models.FilterFlags{Size: []string{"p0-100"}}}
+	flags := models.GlobalFlags{Size: []string{"p0-100"}}
 	resolved, err := query.ResolvePercentileFlags(ctx, dbs, flags)
 	if err != nil {
 		t.Fatalf("p0-100 should be valid: %v", err)
@@ -296,9 +296,9 @@ func TestPlayCountMaxAcceptsZeroAndUnfinishedMeansStartedNotFinished(t *testing.
 	ctx := context.Background()
 
 	flags := models.GlobalFlags{
-		QueryFlags:  models.QueryFlags{All: true},
-		SortFlags:   models.SortFlags{SortBy: "path"},
-		FilterFlags: models.FilterFlags{PlayCountMax: new(0)},
+		All:          true,
+		SortBy:       "path",
+		PlayCountMax: new(0),
 	}
 	got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {
@@ -322,9 +322,9 @@ func TestIncludeIsAPathPattern(t *testing.T) {
 	ctx := context.Background()
 
 	flags := models.GlobalFlags{
-		QueryFlags:      models.QueryFlags{All: true},
-		SortFlags:       models.SortFlags{SortBy: "path"},
-		PathFilterFlags: models.PathFilterFlags{Include: []string{"*movies*"}},
+		All:     true,
+		SortBy:  "path",
+		Include: []string{"*movies*"},
 	}
 	// Ensure the include term is not treated as free-text search.
 	got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
@@ -342,9 +342,9 @@ func TestGroupByParentPreservesDatabase(t *testing.T) {
 	insertPhase3Rows(t, db2, `INSERT INTO media (path) VALUES (?)`, []any{"/two/show/ep1.mkv"})
 
 	flags := models.GlobalFlags{
-		QueryFlags:     models.QueryFlags{All: true},
-		SortFlags:      models.SortFlags{SortBy: "path"},
-		AggregateFlags: models.AggregateFlags{GroupByParent: true},
+		All:           true,
+		SortBy:        "path",
+		GroupByParent: true,
 	}
 	got, err := query.MediaQuery(ctx, []string{db1, db2}, flags)
 	if err != nil {
@@ -409,9 +409,9 @@ func TestFTSFullTermSearchAndShortTerms(t *testing.T) {
 	search := func(term string) []models.MediaWithDB {
 		t.Helper()
 		flags := models.GlobalFlags{
-			FTSFlags:    models.FTSFlags{FTS: true},
-			FilterFlags: models.FilterFlags{Search: []string{term}},
-			QueryFlags:  models.QueryFlags{All: true},
+			FTS:    true,
+			Search: []string{term},
+			All:    true,
 		}
 		got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 		if err != nil {
@@ -443,9 +443,9 @@ func TestFTSQueryUsesFullTerms(t *testing.T) {
 	)
 
 	flags := models.GlobalFlags{
-		FTSFlags:    models.FTSFlags{FTS: true},
-		FilterFlags: models.FilterFlags{Search: []string{"deuces_wild.pdf"}},
-		QueryFlags:  models.QueryFlags{All: true},
+		FTS:    true,
+		Search: []string{"deuces_wild.pdf"},
+		All:    true,
 	}
 	got, err := query.MediaQuery(context.Background(), []string{dbPath}, flags)
 	if err != nil {
@@ -479,38 +479,38 @@ func assertPaths(t *testing.T, media []models.MediaWithDB, want []string) {
 }
 
 func TestHasAnyFilterCoversEveryPredicate(t *testing.T) {
-	base := models.GlobalFlags{DeletedFlags: models.DeletedFlags{HideDeleted: false}}
+	base := models.GlobalFlags{HideDeleted: false}
 	tests := []struct {
 		name  string
 		flags models.GlobalFlags
 	}{
-		{"only deleted", models.GlobalFlags{DeletedFlags: models.DeletedFlags{OnlyDeleted: true}}},
-		{"hide deleted", models.GlobalFlags{DeletedFlags: models.DeletedFlags{HideDeleted: true}}},
-		{"video", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{VideoOnly: true}}},
-		{"genre", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{Genre: "g"}}},
-		{"language", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{Language: []string{"en"}}}},
-		{"paths", models.GlobalFlags{PathFilterFlags: models.PathFilterFlags{Paths: []string{"/a"}}}},
-		{"play count", models.GlobalFlags{FilterFlags: models.FilterFlags{PlayCountMax: new(0)}}},
-		{"size", models.GlobalFlags{FilterFlags: models.FilterFlags{Size: []string{">1MB"}}}},
-		{"deleted after", models.GlobalFlags{TimeFilterFlags: models.TimeFilterFlags{DeletedAfter: "2024-01-01"}}},
-		{"played before", models.GlobalFlags{TimeFilterFlags: models.TimeFilterFlags{PlayedBefore: "2024-01-01"}}},
-		{"watched", models.GlobalFlags{FilterFlags: models.FilterFlags{Watched: new(true)}}},
-		{"unfinished", models.GlobalFlags{FilterFlags: models.FilterFlags{Unfinished: true}}},
-		{"partial", models.GlobalFlags{FilterFlags: models.FilterFlags{Partial: "p"}}},
-		{"completed", models.GlobalFlags{FilterFlags: models.FilterFlags{Completed: true}}},
-		{"online", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{OnlineMediaOnly: true}}},
-		{"ext", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{Ext: []string{".mp4"}}}},
-		{"category", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{Category: []string{"c"}}}},
-		{"include", models.GlobalFlags{PathFilterFlags: models.PathFilterFlags{Include: []string{"%x%"}}}},
-		{"exclude", models.GlobalFlags{PathFilterFlags: models.PathFilterFlags{Exclude: []string{"%x%"}}}},
-		{"path contains", models.GlobalFlags{PathFilterFlags: models.PathFilterFlags{PathContains: []string{"x"}}}},
-		{"regex", models.GlobalFlags{PathFilterFlags: models.PathFilterFlags{Regex: "x.*"}}},
-		{"portrait", models.GlobalFlags{MediaFilterFlags: models.MediaFilterFlags{Portrait: true}}},
-		{"captions", models.GlobalFlags{FilterFlags: models.FilterFlags{WithCaptions: true}}},
-		{"where", models.GlobalFlags{FilterFlags: models.FilterFlags{Where: []string{"1=1"}}}},
-		{"duration from size", models.GlobalFlags{FilterFlags: models.FilterFlags{DurationFromSize: ">1MB"}}},
-		{"file counts", models.GlobalFlags{AggregateFlags: models.AggregateFlags{FileCounts: ">1"}}},
-		{"folder sizes", models.GlobalFlags{AggregateFlags: models.AggregateFlags{FolderSizes: []string{">1MB"}}}},
+		{"only deleted", models.GlobalFlags{OnlyDeleted: true}},
+		{"hide deleted", models.GlobalFlags{HideDeleted: true}},
+		{"video", models.GlobalFlags{VideoOnly: true}},
+		{"genre", models.GlobalFlags{Genre: "g"}},
+		{"language", models.GlobalFlags{Language: []string{"en"}}},
+		{"paths", models.GlobalFlags{Paths: []string{"/a"}}},
+		{"play count", models.GlobalFlags{PlayCountMax: new(0)}},
+		{"size", models.GlobalFlags{Size: []string{">1MB"}}},
+		{"deleted after", models.GlobalFlags{DeletedAfter: "2024-01-01"}},
+		{"played before", models.GlobalFlags{PlayedBefore: "2024-01-01"}},
+		{"watched", models.GlobalFlags{Watched: new(true)}},
+		{"unfinished", models.GlobalFlags{Unfinished: true}},
+		{"partial", models.GlobalFlags{Partial: "p"}},
+		{"completed", models.GlobalFlags{Completed: true}},
+		{"online", models.GlobalFlags{OnlineMediaOnly: true}},
+		{"ext", models.GlobalFlags{Ext: []string{".mp4"}}},
+		{"category", models.GlobalFlags{Category: []string{"c"}}},
+		{"include", models.GlobalFlags{Include: []string{"%x%"}}},
+		{"exclude", models.GlobalFlags{Exclude: []string{"%x%"}}},
+		{"path contains", models.GlobalFlags{PathContains: []string{"x"}}},
+		{"regex", models.GlobalFlags{Regex: "x.*"}},
+		{"portrait", models.GlobalFlags{Portrait: true}},
+		{"captions", models.GlobalFlags{WithCaptions: true}},
+		{"where", models.GlobalFlags{Where: []string{"1=1"}}},
+		{"duration from size", models.GlobalFlags{DurationFromSize: ">1MB"}},
+		{"file counts", models.GlobalFlags{FileCounts: ">1"}},
+		{"folder sizes", models.GlobalFlags{FolderSizes: []string{">1MB"}}},
 	}
 	if query.HasAnyFilter(base) {
 		t.Fatal("empty flags must not report a filter")
@@ -533,8 +533,8 @@ func TestUnknownSortFallsBackToDefaultNotPath(t *testing.T) {
 	)
 	ctx := context.Background()
 	flags := models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true},
-		SortFlags:  models.SortFlags{SortBy: "not_a_real_column"},
+		All:    true,
+		SortBy: "not_a_real_column",
 	}
 	got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {
@@ -552,8 +552,8 @@ func TestNatSortAndReverseTies(t *testing.T) {
 	ctx := context.Background()
 
 	flags := models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true},
-		SortFlags:  models.SortFlags{SortBy: "path"},
+		All:    true,
+		SortBy: "path",
 	}
 	got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {
@@ -570,8 +570,8 @@ func TestNatSortAndReverseTies(t *testing.T) {
 
 	// Ties keep their stable order when reversed.
 	flags = models.GlobalFlags{
-		QueryFlags: models.QueryFlags{All: true},
-		SortFlags:  models.SortFlags{SortBy: "size", Reverse: true},
+		All:    true,
+		SortBy: "size", Reverse: true,
 	}
 	insertPhase3Rows(t, dbPath, `INSERT INTO media (path, size) VALUES (?,?)`,
 		[]any{"/x/tie1.mkv", 100}, []any{"/x/tie2.mkv", 100})
@@ -591,9 +591,9 @@ func TestMediaQueryCountMatchesPostProcessing(t *testing.T) {
 	ctx := context.Background()
 
 	groups := models.GlobalFlags{
-		QueryFlags:     models.QueryFlags{All: true},
-		SortFlags:      models.SortFlags{SortBy: "path"},
-		AggregateFlags: models.AggregateFlags{GroupByParent: true},
+		All:           true,
+		SortBy:        "path",
+		GroupByParent: true,
 	}
 	media, err := query.MediaQuery(ctx, []string{dbPath}, groups)
 	if err != nil {
@@ -608,9 +608,9 @@ func TestMediaQueryCountMatchesPostProcessing(t *testing.T) {
 	}
 
 	siblings := models.GlobalFlags{
-		QueryFlags:  models.QueryFlags{All: true},
-		SortFlags:   models.SortFlags{SortBy: "path"},
-		FilterFlags: models.FilterFlags{FetchSiblings: "each"},
+		All:           true,
+		SortBy:        "path",
+		FetchSiblings: "each",
 	}
 	media, err = query.MediaQuery(ctx, []string{dbPath}, siblings)
 	if err != nil {
@@ -635,9 +635,9 @@ func TestMediaQueryCountMatchesPostProcessing(t *testing.T) {
 	}
 
 	included := models.GlobalFlags{
-		QueryFlags:      models.QueryFlags{All: true},
-		SortFlags:       models.SortFlags{SortBy: "path"},
-		PathFilterFlags: models.PathFilterFlags{Include: []string{"%one%"}},
+		All:     true,
+		SortBy:  "path",
+		Include: []string{"%one%"},
 	}
 	media, err = query.MediaQuery(ctx, []string{dbPath}, included)
 	if err != nil {
@@ -660,10 +660,10 @@ func TestFetchSiblingsHonorsMaxSortAndDeletedFilter(t *testing.T) {
 	ctx := context.Background()
 
 	flags := models.GlobalFlags{
-		QueryFlags:   models.QueryFlags{Limit: 1},
-		SortFlags:    models.SortFlags{SortBy: "path"},
-		FilterFlags:  models.FilterFlags{FetchSiblings: "each", FetchSiblingsMax: 2},
-		DeletedFlags: models.DeletedFlags{HideDeleted: true},
+		Limit:         1,
+		SortBy:        "path",
+		FetchSiblings: "each", FetchSiblingsMax: 2,
+		HideDeleted: true,
 	}
 	got, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {

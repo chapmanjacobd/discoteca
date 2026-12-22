@@ -11,7 +11,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 func createImportLibrary(t *testing.T, presentFormats, catalogFormats []string) string {
@@ -476,9 +475,7 @@ func TestCalibreImportSimulateDoesNotCreateDatabase(t *testing.T) {
 	cmd := &commands.CalibreImportCmd{
 		Database: dbPath,
 		Library:  libraryDir,
-		CoreFlags: models.CoreFlags{
-			Simulate: true,
-		},
+		Simulate: true,
 	}
 	if err := runImport(t, cmd); err != nil {
 		t.Fatal(err)

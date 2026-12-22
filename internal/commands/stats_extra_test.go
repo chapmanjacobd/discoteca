@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -58,9 +57,9 @@ func TestStatsCmd_FiltersGeneralStats(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.StatsCmd{
-		Databases:        []string{fixture.DBPath},
-		MediaFilterFlags: models.MediaFilterFlags{VideoOnly: true},
-		JSON:             true,
+		Databases: []string{fixture.DBPath},
+		VideoOnly: true,
+		JSON:      true,
 	}
 	out, err := captureStdout(t, func() error { return cmd.Run(context.Background()) })
 	if err != nil {

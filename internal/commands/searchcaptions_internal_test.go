@@ -9,9 +9,7 @@ import (
 
 func TestSearchCaptionsBuildPlayerArgs(t *testing.T) {
 	cmd := &SearchCaptionsCmd{
-		PlaybackFlags: models.PlaybackFlags{
-			OverridePlayer: "vlc",
-		},
+		OverridePlayer: "vlc",
 	}
 	caption := MergedCaption{Path: "/movie.mp4", Time: 10, End: 20}
 

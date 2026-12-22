@@ -110,18 +110,14 @@ func TestExpandRelatedMedia_WithSearchTerms(t *testing.T) {
 	// Create initial media list with first item
 	media := []models.MediaWithDB{
 		{
-			Media: models.Media{
-				Path:  "/videos/python_tutorial.mp4",
-				Title: new("Python Tutorial"),
-			},
+			Path:  "/videos/python_tutorial.mp4",
+			Title: new("Python Tutorial"),
 		},
 	}
 
 	// Test with search terms in flags
 	flags := models.GlobalFlags{
-		FilterFlags: models.FilterFlags{
-			Search: []string{"python", "tutorial"},
-		},
+		Search: []string{"python", "tutorial"},
 	}
 
 	// Expand related media
@@ -259,18 +255,14 @@ func TestExpandRelatedMedia_WithPhrases(t *testing.T) {
 	// Create initial media list
 	media := []models.MediaWithDB{
 		{
-			Media: models.Media{
-				Path:  "/videos/machine_learning_intro.mp4",
-				Title: new("Machine Learning Intro"),
-			},
+			Path:  "/videos/machine_learning_intro.mp4",
+			Title: new("Machine Learning Intro"),
 		},
 	}
 
 	// Test with phrase search
 	flags := models.GlobalFlags{
-		FilterFlags: models.FilterFlags{
-			Search: []string{`"machine learning"`},
-		},
+		Search: []string{`"machine learning"`},
 	}
 
 	// Expand related media
@@ -380,18 +372,14 @@ func TestExpandRelatedMedia_NoSearchTerms(t *testing.T) {
 	// Create initial media list
 	media := []models.MediaWithDB{
 		{
-			Media: models.Media{
-				Path:  "/videos/test.mp4",
-				Title: new("Test Video"),
-			},
+			Path:  "/videos/test.mp4",
+			Title: new("Test Video"),
 		},
 	}
 
 	// Test with NO search terms - should extract from media item
 	flags := models.GlobalFlags{
-		FilterFlags: models.FilterFlags{
-			Search: []string{},
-		},
+		Search: []string{},
 	}
 
 	// Expand related media (should use media item's words)

@@ -104,9 +104,7 @@ func TestGetPlayhead(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	flags := models.GlobalFlags{
-		PlaybackFlags: models.PlaybackFlags{
-			WatchLaterDir: tmpDir,
-		},
+		WatchLaterDir: tmpDir,
 	}
 	path := "/home/runner/work/library/library/tests/data/test.mp4"
 	md5Hash := media.PathToMpvWatchLaterMD5(path)

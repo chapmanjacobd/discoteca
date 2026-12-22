@@ -12,7 +12,6 @@ import (
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
 	"github.com/chapmanjacobd/discoteca/internal/db"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -29,10 +28,10 @@ func TestE2E_AddAndCheck(t *testing.T) {
 	dummyPath := fixture.CreateDummyFile("video.mp4")
 
 	addCmd := &commands.AddCmd{
-		MediaFilterFlags: models.MediaFilterFlags{ScanSubtitles: false},
-		Database:         fixture.DBPath,
-		ScanPaths:        []string{dummyPath},
-		Parallel:         1,
+		ScanSubtitles: false,
+		Database:      fixture.DBPath,
+		ScanPaths:     []string{dummyPath},
+		Parallel:      1,
 	}
 
 	if err := addCmd.Run(context.Background()); err != nil {
@@ -92,10 +91,10 @@ func TestE2E_HistoryAdd(t *testing.T) {
 
 	// 1. Add to media
 	addCmd := &commands.AddCmd{
-		MediaFilterFlags: models.MediaFilterFlags{ScanSubtitles: false},
-		Database:         fixture.DBPath,
-		ScanPaths:        []string{dummyPath},
-		Parallel:         1,
+		ScanSubtitles: false,
+		Database:      fixture.DBPath,
+		ScanPaths:     []string{dummyPath},
+		Parallel:      1,
 	}
 	addCmd.Run(context.Background())
 
@@ -229,10 +228,10 @@ func TestE2E_Stats(t *testing.T) {
 
 	// 1. Add to media
 	addCmd := &commands.AddCmd{
-		MediaFilterFlags: models.MediaFilterFlags{ScanSubtitles: false},
-		Database:         fixture.DBPath,
-		ScanPaths:        []string{dummyPath},
-		Parallel:         1,
+		ScanSubtitles: false,
+		Database:      fixture.DBPath,
+		ScanPaths:     []string{dummyPath},
+		Parallel:      1,
 	}
 	addCmd.Run(context.Background())
 
@@ -294,13 +293,11 @@ Another caption here.
 
 	// 2. Run AddCmd with ScanSubtitles enabled
 	addCmd := &commands.AddCmd{
-		CoreFlags: models.CoreFlags{Verbose: 1},
-		MediaFilterFlags: models.MediaFilterFlags{
-			ScanSubtitles: true,
-		},
-		Database: fixture.DBPath,
-		Args:     []string{fixture.DBPath, videoPath},
-		Parallel: 1,
+		Verbose:       1,
+		ScanSubtitles: true,
+		Database:      fixture.DBPath,
+		Args:          []string{fixture.DBPath, videoPath},
+		Parallel:      1,
 	}
 	// We need to call AfterApply to set up Internal fields correctly
 	if err2 := addCmd.AfterApply(); err2 != nil {

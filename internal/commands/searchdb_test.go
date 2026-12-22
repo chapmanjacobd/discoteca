@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 func newSearchDB(t *testing.T, schema string, inserts ...string) string {
@@ -174,7 +173,7 @@ func TestSearchDBCmd_SimulateLeavesRows(t *testing.T) {
 	)
 
 	cmd := &commands.SearchDBCmd{
-		CoreFlags:  models.CoreFlags{Simulate: true},
+		Simulate:   true,
 		DeleteRows: true,
 		Database:   dbPath,
 		Table:      "test",
@@ -188,7 +187,7 @@ func TestSearchDBCmd_SimulateLeavesRows(t *testing.T) {
 	}
 
 	markCmd := &commands.SearchDBCmd{
-		CoreFlags:   models.CoreFlags{Simulate: true},
+		Simulate:    true,
 		MarkDeleted: true,
 		Database:    dbPath,
 		Table:       "test",

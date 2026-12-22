@@ -15,24 +15,22 @@ func TestIsSameGroup(t *testing.T) {
 	d10 := int64(10)
 
 	flags := models.GlobalFlags{
-		SimilarityFlags: models.SimilarityFlags{
-			FilterSizes:     true,
-			FilterDurations: true,
-			SizesDelta:      5.0,
-			DurationsDelta:  5.0,
-		},
+		FilterSizes:     true,
+		FilterDurations: true,
+		SizesDelta:      5.0,
+		DurationsDelta:  5.0,
 	}
 
-	m0 := models.MediaWithDB{Media: models.Media{Size: &s100, Duration: &d5}}
+	m0 := models.MediaWithDB{Size: &s100, Duration: &d5}
 
 	tests := []struct {
 		name     string
 		other    models.MediaWithDB
 		expected bool
 	}{
-		{"4% size diff", models.MediaWithDB{Media: models.Media{Size: &s96, Duration: &d5}}, true},
-		{"10% size diff", models.MediaWithDB{Media: models.Media{Size: &s110, Duration: &d5}}, false},
-		{"large duration diff", models.MediaWithDB{Media: models.Media{Size: &s100, Duration: &d10}}, false},
+		{"4% size diff", models.MediaWithDB{Size: &s96, Duration: &d5}, true},
+		{"10% size diff", models.MediaWithDB{Size: &s110, Duration: &d5}, false},
+		{"large duration diff", models.MediaWithDB{Size: &s100, Duration: &d10}, false},
 	}
 
 	for _, tt := range tests {
@@ -46,10 +44,8 @@ func TestIsSameGroup(t *testing.T) {
 
 func TestIsSameFolderGroup(t *testing.T) {
 	flags := models.GlobalFlags{
-		SimilarityFlags: models.SimilarityFlags{
-			FilterCounts: true,
-			CountsDelta:  5.0,
-		},
+		FilterCounts: true,
+		CountsDelta:  5.0,
 	}
 
 	f0 := models.FolderStats{ExistsCount: 100}
@@ -82,22 +78,20 @@ func TestClusterByNumbers(t *testing.T) {
 	d108 := int64(108)
 
 	flags := models.GlobalFlags{
-		SimilarityFlags: models.SimilarityFlags{
-			FilterSizes:     true,
-			FilterDurations: true,
-			SizesDelta:      5.0,
-			DurationsDelta:  5.0,
-			Similar:         true,
-		},
+		FilterSizes:     true,
+		FilterDurations: true,
+		SizesDelta:      5.0,
+		DurationsDelta:  5.0,
+		Similar:         true,
 	}
 
 	media := []models.MediaWithDB{
-		{Media: models.Media{Path: "a", Size: &s100, Duration: &d100}},
-		{Media: models.Media{Path: "b", Size: &s100, Duration: &d104}},
-		{Media: models.Media{Path: "c", Size: &s104, Duration: &d104}},
-		{Media: models.Media{Path: "d", Size: &s104, Duration: &d108}},
-		{Media: models.Media{Path: "e", Size: &s108, Duration: &d108}},
-		{Media: models.Media{Path: "f", Size: &s116, Duration: &d108}},
+		{Path: "a", Size: &s100, Duration: &d100},
+		{Path: "b", Size: &s100, Duration: &d104},
+		{Path: "c", Size: &s104, Duration: &d104},
+		{Path: "d", Size: &s104, Duration: &d108},
+		{Path: "e", Size: &s108, Duration: &d108},
+		{Path: "f", Size: &s116, Duration: &d108},
 	}
 
 	got := aggregate.ClusterByNumbers(flags, media)
@@ -115,11 +109,9 @@ func TestClusterByNumbers(t *testing.T) {
 
 func TestClusterFoldersByNumbers(t *testing.T) {
 	flags := models.GlobalFlags{
-		SimilarityFlags: models.SimilarityFlags{
-			FilterCounts: true,
-			CountsDelta:  5.0,
-			Similar:      true,
-		},
+		FilterCounts: true,
+		CountsDelta:  5.0,
+		Similar:      true,
 	}
 
 	folders := []models.FolderStats{
@@ -142,9 +134,9 @@ func TestFilterNearDuplicates(t *testing.T) {
 		{
 			Path: "/common",
 			Files: []models.MediaWithDB{
-				{Media: models.Media{Path: "/common/movie_final.mp4"}},
-				{Media: models.Media{Path: "/common/movie_final_v2.mp4"}},
-				{Media: models.Media{Path: "/common/something_else.mp4"}},
+				{Path: "/common/movie_final.mp4"},
+				{Path: "/common/movie_final_v2.mp4"},
+				{Path: "/common/something_else.mp4"},
 			},
 		},
 	}
@@ -164,7 +156,7 @@ func TestClusterFoldersByName(t *testing.T) {
 	}
 
 	got := aggregate.ClusterFoldersByName(
-		models.GlobalFlags{SimilarityFlags: models.SimilarityFlags{Similar: false}},
+		models.GlobalFlags{Similar: false},
 		folders,
 	)
 	if len(got) != 2 {

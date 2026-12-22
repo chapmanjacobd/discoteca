@@ -11,8 +11,8 @@ func TestFilterNearDuplicates_UsesBasenames(t *testing.T) {
 	groups := []models.FolderStats{{
 		Path: "/library",
 		Files: []models.MediaWithDB{
-			{Media: models.Media{Path: "/one/movie.mp4"}},
-			{Media: models.Media{Path: "/two/movie.mp4"}},
+			{Path: "/one/movie.mp4"},
+			{Path: "/two/movie.mp4"},
 		},
 		Count: 2,
 	}}
@@ -41,7 +41,7 @@ func TestClusterFoldersByName_NameFullPath(t *testing.T) {
 	}
 
 	fullPathMode := aggregate.ClusterFoldersByName(
-		models.GlobalFlags{SimilarityFlags: models.SimilarityFlags{NameFullPath: true}},
+		models.GlobalFlags{NameFullPath: true},
 		folders,
 	)
 	if len(fullPathMode) != 2 {

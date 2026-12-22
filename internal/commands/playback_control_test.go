@@ -65,7 +65,7 @@ func TestPlaybackControlCmds(t *testing.T) {
 
 	t.Run("commands.NowCmd", func(t *testing.T) {
 		cmd := &commands.NowCmd{
-			MpvControlBase: commands.MpvControlBase{ControlFlags: baseFlags},
+			ControlFlags: baseFlags,
 		}
 		if err := cmd.Run(context.Background()); err != nil {
 			t.Errorf("commands.NowCmd failed: %v", err)
@@ -74,7 +74,7 @@ func TestPlaybackControlCmds(t *testing.T) {
 
 	t.Run("commands.PauseCmd", func(t *testing.T) {
 		cmd := &commands.PauseCmd{
-			MpvControlBase: commands.MpvControlBase{ControlFlags: baseFlags},
+			ControlFlags: baseFlags,
 		}
 		if err := cmd.Run(context.Background()); err != nil {
 			t.Errorf("commands.PauseCmd failed: %v", err)
@@ -83,7 +83,7 @@ func TestPlaybackControlCmds(t *testing.T) {
 
 	t.Run("commands.NextCmd", func(t *testing.T) {
 		cmd := &commands.NextCmd{
-			MpvControlBase: commands.MpvControlBase{ControlFlags: baseFlags},
+			ControlFlags: baseFlags,
 		}
 		if err := cmd.Run(context.Background()); err != nil {
 			t.Errorf("commands.NextCmd failed: %v", err)
@@ -92,7 +92,7 @@ func TestPlaybackControlCmds(t *testing.T) {
 
 	t.Run("commands.StopCmd", func(t *testing.T) {
 		cmd := &commands.StopCmd{
-			MpvControlBase: commands.MpvControlBase{ControlFlags: baseFlags},
+			ControlFlags: baseFlags,
 		}
 		if err := cmd.Run(context.Background()); err != nil {
 			t.Errorf("commands.StopCmd failed: %v", err)
@@ -101,8 +101,8 @@ func TestPlaybackControlCmds(t *testing.T) {
 
 	t.Run("commands.SeekCmd", func(t *testing.T) {
 		cmd := &commands.SeekCmd{
-			MpvControlBase: commands.MpvControlBase{ControlFlags: baseFlags},
-			Time:           "+10",
+			ControlFlags: baseFlags,
+			Time:         "+10",
 		}
 		if err := cmd.Run(context.Background()); err != nil {
 			t.Errorf("commands.SeekCmd failed: %v", err)

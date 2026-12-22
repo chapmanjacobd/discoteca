@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -31,9 +30,7 @@ func TestAddCmd_ExtensionFilter(t *testing.T) {
 
 	cmd := &commands.AddCmd{
 		Args: []string{fixture.DBPath, video, audio},
-		MediaFilterFlags: models.MediaFilterFlags{
-			Ext: []string{"mp4"},
-		},
+		Ext:  []string{"mp4"},
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatal(err)
@@ -58,8 +55,8 @@ func TestAddCmd_SizeFilter(t *testing.T) {
 	}
 
 	cmd := &commands.AddCmd{
-		Args:           []string{fixture.DBPath, small, large},
-		AddFilterFlags: models.AddFilterFlags{Size: []string{">1KB"}},
+		Args: []string{fixture.DBPath, small, large},
+		Size: []string{">1KB"},
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatal(err)
@@ -90,10 +87,8 @@ func TestAddCmd_PathFilter(t *testing.T) {
 	}
 
 	cmd := &commands.AddCmd{
-		Args: []string{fixture.DBPath, fixture.TempDir},
-		PathFilterFlags: models.PathFilterFlags{
-			Include: []string{included},
-		},
+		Args:    []string{fixture.DBPath, fixture.TempDir},
+		Include: []string{included},
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatal(err)

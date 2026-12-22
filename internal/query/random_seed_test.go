@@ -13,7 +13,7 @@ func TestSortMediaRandomSeedIsStable(t *testing.T) {
 		items := make([]models.MediaWithDB, 20)
 		for i := range items {
 			items[i] = models.MediaWithDB{
-				Media: models.Media{Path: fmt.Sprintf("/media/%02d.mp3", i)},
+				Path: fmt.Sprintf("/media/%02d.mp3", i),
 			}
 		}
 		return items
@@ -27,7 +27,7 @@ func TestSortMediaRandomSeedIsStable(t *testing.T) {
 	}
 
 	flags := models.GlobalFlags{
-		SortFlags: models.SortFlags{Random: true, RandomSeed: 42},
+		Random: true, RandomSeed: 42,
 	}
 
 	first := makeMedia()

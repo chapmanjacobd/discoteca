@@ -8,7 +8,6 @@ import (
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
 	"github.com/chapmanjacobd/discoteca/internal/db"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -88,11 +87,9 @@ func TestSearchCaptionsCmd_Run(t *testing.T) {
 
 	t.Run("VideoOnlyFilter", func(t *testing.T) {
 		cmd := &commands.SearchCaptionsCmd{
-			Database: dbPath,
-			Search:   []string{"world"},
-			CaptionFilterFlags: models.CaptionFilterFlags{
-				VideoOnly: true,
-			},
+			Database:  dbPath,
+			Search:    []string{"world"},
+			VideoOnly: true,
 		}
 
 		if err := cmd.Run(context.Background()); err != nil {
@@ -102,11 +99,9 @@ func TestSearchCaptionsCmd_Run(t *testing.T) {
 
 	t.Run("AudioOnlyFilter", func(t *testing.T) {
 		cmd := &commands.SearchCaptionsCmd{
-			Database: dbPath,
-			Search:   []string{"world"},
-			CaptionFilterFlags: models.CaptionFilterFlags{
-				AudioOnly: true,
-			},
+			Database:  dbPath,
+			Search:    []string{"world"},
+			AudioOnly: true,
 		}
 
 		if err := cmd.Run(context.Background()); err != nil {
@@ -116,11 +111,9 @@ func TestSearchCaptionsCmd_Run(t *testing.T) {
 
 	t.Run("ImageOnlyFilter", func(t *testing.T) {
 		cmd := &commands.SearchCaptionsCmd{
-			Database: dbPath,
-			Search:   []string{"world"},
-			CaptionFilterFlags: models.CaptionFilterFlags{
-				ImageOnly: true,
-			},
+			Database:  dbPath,
+			Search:    []string{"world"},
+			ImageOnly: true,
 		}
 
 		if err := cmd.Run(context.Background()); err != nil {

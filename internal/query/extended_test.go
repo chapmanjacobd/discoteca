@@ -31,7 +31,7 @@ func TestFileCountsFiltering(t *testing.T) {
 	dbs := []string{dbPath}
 
 	// Filter for directories with > 1 file
-	got, err := query.MediaQuery(ctx, dbs, models.GlobalFlags{AggregateFlags: models.AggregateFlags{FileCounts: ">1"}})
+	got, err := query.MediaQuery(ctx, dbs, models.GlobalFlags{FileCounts: ">1"})
 	if err != nil {
 		t.Fatalf("query.MediaQuery failed: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestFileCountsFiltering(t *testing.T) {
 	}
 
 	// Filter for directories with 1 file (Specials)
-	got, err = query.MediaQuery(ctx, dbs, models.GlobalFlags{AggregateFlags: models.AggregateFlags{FileCounts: "1"}})
+	got, err = query.MediaQuery(ctx, dbs, models.GlobalFlags{FileCounts: "1"})
 	if err != nil {
 		t.Fatalf("query.MediaQuery failed: %v", err)
 	}
@@ -73,8 +73,8 @@ func TestFileCountsMediaQueryCount(t *testing.T) {
 
 	// Total matching count should be 3 (show files)
 	flags := models.GlobalFlags{
-		AggregateFlags: models.AggregateFlags{FileCounts: "3"},
-		QueryFlags:     models.QueryFlags{Limit: 1},
+		FileCounts: "3",
+		Limit:      1,
 	}
 	count, err := query.MediaQueryCount(ctx, dbs, flags)
 	if err != nil {
@@ -110,11 +110,11 @@ func TestFetchSiblings(t *testing.T) {
 	dbConn.Close()
 
 	media := []models.MediaWithDB{
-		{Media: models.Media{Path: filepath.FromSlash("/dir/file1.mp4")}, DB: dbPath},
+		{Path: filepath.FromSlash("/dir/file1.mp4"), DB: dbPath},
 	}
 
 	// Fetch all siblings in the same directory
-	flags := models.GlobalFlags{FilterFlags: models.FilterFlags{FetchSiblings: "all"}}
+	flags := models.GlobalFlags{FetchSiblings: "all"}
 	got, err := query.NewQueryExecutor(flags).FetchSiblings(
 		context.Background(),
 		media,

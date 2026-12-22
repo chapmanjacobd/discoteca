@@ -36,8 +36,8 @@ func TestMultiDBPagination(t *testing.T) {
 		// Each DB has 5 items, total 10 items
 		// With limit=3, should get exactly 3 results, not 6 (3 per DB)
 		flags := models.GlobalFlags{
-			QueryFlags: models.QueryFlags{Limit: 3},
-			SortFlags:  models.SortFlags{SortBy: "path"},
+			Limit:  3,
+			SortBy: "path",
 		}
 
 		results, err := query.MediaQuery(ctx, dbs, flags)
@@ -54,8 +54,8 @@ func TestMultiDBPagination(t *testing.T) {
 		// Each DB has 5 items, total 10 items
 		// With limit=3, offset=2, should get items 3-5 (0-indexed: 2,3,4)
 		flags := models.GlobalFlags{
-			QueryFlags: models.QueryFlags{Limit: 3, Offset: 2},
-			SortFlags:  models.SortFlags{SortBy: "path"},
+			Limit: 3, Offset: 2,
+			SortBy: "path",
 		}
 
 		results, err := query.MediaQuery(ctx, dbs, flags)
@@ -79,7 +79,7 @@ func TestMultiDBPagination(t *testing.T) {
 
 	t.Run("No limit returns all results", func(t *testing.T) {
 		flags := models.GlobalFlags{
-			SortFlags: models.SortFlags{SortBy: "path"},
+			SortBy: "path",
 		}
 
 		results, err := query.MediaQuery(ctx, dbs, flags)
@@ -96,8 +96,8 @@ func TestMultiDBPagination(t *testing.T) {
 
 	t.Run("All flag returns all results", func(t *testing.T) {
 		flags := models.GlobalFlags{
-			QueryFlags: models.QueryFlags{All: true},
-			SortFlags:  models.SortFlags{SortBy: "path"},
+			All:    true,
+			SortBy: "path",
 		}
 
 		results, err := query.MediaQuery(ctx, dbs, flags)
@@ -114,8 +114,8 @@ func TestMultiDBPagination(t *testing.T) {
 
 	t.Run("Large offset returns empty", func(t *testing.T) {
 		flags := models.GlobalFlags{
-			QueryFlags: models.QueryFlags{Limit: 3, Offset: 100}, // More than total items
-			SortFlags:  models.SortFlags{SortBy: "path"},
+			Limit: 3, Offset: 100, // More than total items
+			SortBy: "path",
 		}
 
 		results, err := query.MediaQuery(ctx, dbs, flags)
@@ -132,8 +132,8 @@ func TestMultiDBPagination(t *testing.T) {
 		// Verify single DB behavior is not affected by the fix
 		singleDB := []string{dbPath1}
 		flags := models.GlobalFlags{
-			QueryFlags: models.QueryFlags{Limit: 3, Offset: 1},
-			SortFlags:  models.SortFlags{SortBy: "path"},
+			Limit: 3, Offset: 1,
+			SortBy: "path",
 		}
 
 		results, err := query.MediaQuery(ctx, singleDB, flags)

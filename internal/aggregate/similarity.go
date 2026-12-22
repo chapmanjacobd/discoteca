@@ -377,7 +377,7 @@ func ClusterPaths(lines []string, k int) []models.FolderStats {
 func wrapLines(lines []string) []models.MediaWithDB {
 	res := make([]models.MediaWithDB, len(lines))
 	for i, l := range lines {
-		res[i] = models.MediaWithDB{Media: models.Media{Path: l}}
+		res[i] = models.MediaWithDB{Path: l}
 	}
 	return res
 }

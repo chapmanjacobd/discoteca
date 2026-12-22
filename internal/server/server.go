@@ -61,11 +61,11 @@ type Server struct {
 	models.PostActionFlags  `embed:""`
 	models.FTSFlags         `embed:""`
 
-	Databases       []string `help:"SQLite database files"                                       required:"true"                               arg:"" type:"existingfile"`
-	Host            string   `help:"Address to listen on (loopback by default)"                                  default:"127.0.0.1"`
-	Port            int      `help:"Port to listen on"                                                           default:"5555"      short:"p"`
-	DownloadCommand string   `help:"Downloader command: auto, lb, lb-wrapper, or a path"                         default:"auto"`
-	DownloadDir     string   `help:"Directory for downloaded media (default: ~/Downloads/disco)"                 default:""`
+	Databases       []string `help:"SQLite database files"                                       required:"true" arg:"" type:"existingfile"`
+	Host            string   `help:"Address to listen on (loopback by default)"                                                             default:"127.0.0.1"`
+	Port            int      `help:"Port to listen on"                                                                                      default:"5555"      short:"p"`
+	DownloadCommand string   `help:"Downloader command: auto, lb, lb-wrapper, or a path"                                                    default:"auto"`
+	DownloadDir     string   `help:"Directory for downloaded media (default: ~/Downloads/disco)"                                            default:""`
 
 	UploadDir string `help:"Upload directory (enables uploads)" default:""`
 

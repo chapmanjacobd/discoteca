@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 func TestRegexSortCmd_Run(t *testing.T) {
@@ -30,11 +29,9 @@ func TestRegexSortCmd_Run(t *testing.T) {
 	t.Run("LineSortDup", func(t *testing.T) {
 		var out strings.Builder
 		cmd := &commands.RegexSortCmd{
-			TextProcessingFlags: models.TextProcessingFlags{
-				LineSorts: []string{"dup", "natural"},
-			},
-			Reader: strings.NewReader(input),
-			Writer: &out,
+			LineSorts: []string{"dup", "natural"},
+			Reader:    strings.NewReader(input),
+			Writer:    &out,
 		}
 		if err := cmd.Run(context.Background()); err != nil {
 			t.Fatalf("commands.RegexSortCmd failed: %v", err)

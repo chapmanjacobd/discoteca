@@ -53,7 +53,7 @@ func TestResolvePercentileFlags(t *testing.T) {
 
 func (e *percentileTestEnv) testSizePercentile(ctx context.Context, t *testing.T) {
 	flags := models.GlobalFlags{
-		FilterFlags: models.FilterFlags{Size: []string{"p10-50"}},
+		Size: []string{"p10-50"},
 	}
 	resolved, err := query.ResolvePercentileFlags(ctx, e.dbs, flags)
 	if err != nil {
@@ -87,7 +87,7 @@ func (e *percentileTestEnv) testSizePercentile(ctx context.Context, t *testing.T
 
 func (e *percentileTestEnv) testDurationPercentile(ctx context.Context, t *testing.T) {
 	flags := models.GlobalFlags{
-		FilterFlags: models.FilterFlags{Duration: []string{"p20-30"}},
+		Duration: []string{"p20-30"},
 	}
 	resolved, err := query.ResolvePercentileFlags(ctx, e.dbs, flags)
 	if err != nil {
@@ -107,7 +107,7 @@ func (e *percentileTestEnv) testDurationPercentile(ctx context.Context, t *testi
 
 func (e *percentileTestEnv) testEpisodesPercentile(ctx context.Context, t *testing.T) {
 	flags := models.GlobalFlags{
-		AggregateFlags: models.AggregateFlags{FileCounts: "p0-50"},
+		FileCounts: "p0-50",
 	}
 	resolved, err := query.ResolvePercentileFlags(ctx, e.dbs, flags)
 	if err != nil {
@@ -126,7 +126,7 @@ func (e *percentileTestEnv) testEpisodesPercentile(ctx context.Context, t *testi
 
 func (e *percentileTestEnv) testSpecialsAbsoluteCount(ctx context.Context, t *testing.T) {
 	flags := models.GlobalFlags{
-		AggregateFlags: models.AggregateFlags{FileCounts: "1"},
+		FileCounts: "1",
 	}
 	resolved, err := query.ResolvePercentileFlags(ctx, e.dbs, flags)
 	if err != nil {
@@ -140,8 +140,8 @@ func (e *percentileTestEnv) testSpecialsAbsoluteCount(ctx context.Context, t *te
 
 func (e *percentileTestEnv) testStabilityGlobalVsDynamic(ctx context.Context, t *testing.T) {
 	flags := models.GlobalFlags{
-		MediaFilterFlags: models.MediaFilterFlags{Category: []string{"dir0"}},
-		FilterFlags:      models.FilterFlags{Size: []string{"p0-100"}},
+		Category: []string{"dir0"},
+		Size:     []string{"p0-100"},
 	}
 
 	resolved, err := query.ResolvePercentileFlags(ctx, e.dbs, flags)

@@ -39,7 +39,7 @@ func TestMediaTypeAndEpisodicConstraint(t *testing.T) {
 		got, err := query.MediaQuery(
 			ctx,
 			dbs,
-			models.GlobalFlags{AggregateFlags: models.AggregateFlags{FileCounts: "1"}},
+			models.GlobalFlags{FileCounts: "1"},
 		)
 		if err != nil {
 			t.Fatalf("query.MediaQuery failed: %v", err)
@@ -51,8 +51,8 @@ func TestMediaTypeAndEpisodicConstraint(t *testing.T) {
 
 	t.Run("Constrained VideoOnly and FileCounts=1", func(t *testing.T) {
 		got, err := query.MediaQuery(ctx, dbs, models.GlobalFlags{
-			MediaFilterFlags: models.MediaFilterFlags{VideoOnly: true},
-			AggregateFlags:   models.AggregateFlags{FileCounts: "1"},
+			VideoOnly:  true,
+			FileCounts: "1",
 		})
 		if err != nil {
 			t.Fatalf("query.MediaQuery failed: %v", err)

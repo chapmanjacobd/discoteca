@@ -8,7 +8,6 @@ import (
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
 	"github.com/chapmanjacobd/discoteca/internal/db"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 func openTempDB(t *testing.T, path string) *sql.DB {
@@ -61,12 +60,10 @@ func TestMergeDBsCmd_WhereAppliesToMediaOnly(t *testing.T) {
 	target := initTargetDB(t)
 
 	cmd := &commands.MergeDBsCmd{
-		TargetDB:  target,
-		SourceDBs: []string{source},
-		MergeFlags: models.MergeFlags{
-			OnlyTables: []string{"media"},
-			WhereMedia: []string{"path = '/a.mp4'"},
-		},
+		TargetDB:   target,
+		SourceDBs:  []string{source},
+		OnlyTables: []string{"media"},
+		WhereMedia: []string{"path = '/a.mp4'"},
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("MergeDBsCmd failed: %v", err)
@@ -87,8 +84,8 @@ func TestMergeDBsCmd_SimulateWritesNothing(t *testing.T) {
 	cmd := &commands.MergeDBsCmd{
 		TargetDB:   target,
 		SourceDBs:  []string{source},
-		CoreFlags:  models.CoreFlags{Simulate: true},
-		MergeFlags: models.MergeFlags{OnlyTables: []string{"media"}},
+		Simulate:   true,
+		OnlyTables: []string{"media"},
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("MergeDBsCmd failed: %v", err)
@@ -114,12 +111,10 @@ func TestMergeDBsCmd_WhereTableForPlaylists(t *testing.T) {
 
 	target := initTargetDB(t)
 	cmd := &commands.MergeDBsCmd{
-		TargetDB:  target,
-		SourceDBs: []string{sourcePath},
-		MergeFlags: models.MergeFlags{
-			OnlyTables: []string{"playlists"},
-			WhereTable: []string{"playlists=path = '/keep'"},
-		},
+		TargetDB:   target,
+		SourceDBs:  []string{sourcePath},
+		OnlyTables: []string{"playlists"},
+		WhereTable: []string{"playlists=path = '/keep'"},
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("MergeDBsCmd failed: %v", err)
@@ -147,7 +142,7 @@ func TestMergeDBsCmd_FailedTableReturnsError(t *testing.T) {
 	cmd := &commands.MergeDBsCmd{
 		TargetDB:   target,
 		SourceDBs:  []string{sourcePath},
-		MergeFlags: models.MergeFlags{OnlyTables: []string{"orphan"}},
+		OnlyTables: []string{"orphan"},
 	}
 	if err := cmd.Run(context.Background()); err == nil {
 		t.Fatal("expected an error when a table cannot be merged")
@@ -159,13 +154,11 @@ func TestMergeDBsCmd_UpsertWithoutPrimaryKeyFailsBeforeCopy(t *testing.T) {
 	target := initTargetDB(t)
 
 	cmd := &commands.MergeDBsCmd{
-		TargetDB:  target,
-		SourceDBs: []string{source},
-		MergeFlags: models.MergeFlags{
-			OnlyTables:  []string{"media"},
-			Upsert:      true,
-			SkipColumns: []string{"path"},
-		},
+		TargetDB:    target,
+		SourceDBs:   []string{source},
+		OnlyTables:  []string{"media"},
+		Upsert:      true,
+		SkipColumns: []string{"path"},
 	}
 	if err := cmd.Run(context.Background()); err == nil {
 		t.Fatal("expected --upsert with a skipped primary key to fail")

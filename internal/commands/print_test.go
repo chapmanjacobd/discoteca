@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -42,9 +41,9 @@ func TestPrintCmd_Run(t *testing.T) {
 
 	t.Run("PrintJSONAggregated", func(t *testing.T) {
 		cmd := &commands.PrintCmd{
-			DisplayFlags:   models.DisplayFlags{JSON: true},
-			AggregateFlags: models.AggregateFlags{BigDirs: true},
-			Args:           []string{fixture.DBPath},
+			JSON:    true,
+			BigDirs: true,
+			Args:    []string{fixture.DBPath},
 		}
 		cmd.AfterApply()
 		if err := cmd.Run(context.Background()); err != nil {

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -52,8 +51,8 @@ func TestHistoryCmd_LimitOffsetAll(t *testing.T) {
 
 	t.Run("limit", func(t *testing.T) {
 		rows := runHistoryJSON(t, &commands.HistoryCmd{
-			Databases:  []string{fixture.DBPath},
-			QueryFlags: models.QueryFlags{Limit: 1},
+			Databases: []string{fixture.DBPath},
+			Limit:     1,
 		})
 		if len(rows) != 1 {
 			t.Errorf("--limit 1 returned %d rows", len(rows))
@@ -62,12 +61,12 @@ func TestHistoryCmd_LimitOffsetAll(t *testing.T) {
 
 	t.Run("offset", func(t *testing.T) {
 		all := runHistoryJSON(t, &commands.HistoryCmd{
-			Databases:  []string{fixture.DBPath},
-			QueryFlags: models.QueryFlags{All: true},
+			Databases: []string{fixture.DBPath},
+			All:       true,
 		})
 		offset := runHistoryJSON(t, &commands.HistoryCmd{
-			Databases:  []string{fixture.DBPath},
-			QueryFlags: models.QueryFlags{Limit: 1, Offset: 1},
+			Databases: []string{fixture.DBPath},
+			Limit:     1, Offset: 1,
 		})
 		if len(offset) != 1 {
 			t.Fatalf("--offset returned %d rows", len(offset))
@@ -87,7 +86,7 @@ func TestHistoryCmd_ExplicitPathSortIsPreserved(t *testing.T) {
 
 	cmd := &commands.HistoryCmd{
 		Databases: []string{fixture.DBPath},
-		SortFlags: models.SortFlags{SortBy: "path"},
+		SortBy:    "path",
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatal(err)

@@ -46,15 +46,11 @@ func TestComplexFilteringAndAggregation(t *testing.T) {
 	t.Run("CombineFilters", func(t *testing.T) {
 		// Filter: Size > 50MB, Duration < 30min, Extension .mp4
 		cmd := &commands.PrintCmd{
-			FilterFlags: models.FilterFlags{
-				Size:     []string{">50MB"},
-				Duration: []string{"<30min"},
-			},
-			MediaFilterFlags: models.MediaFilterFlags{
-				Ext: []string{".mp4"},
-			},
-			DisplayFlags: models.DisplayFlags{JSON: true},
-			Args:         []string{dbPath},
+			Size:     []string{">50MB"},
+			Duration: []string{"<30min"},
+			Ext:      []string{".mp4"},
+			JSON:     true,
+			Args:     []string{dbPath},
 		}
 		cmd.AfterApply()
 
@@ -84,15 +80,11 @@ func TestComplexFilteringAndAggregation(t *testing.T) {
 	t.Run("AggregationAndSorting", func(t *testing.T) {
 		// Aggregate by directory (BigDirs), sort by size reverse
 		cmd := &commands.PrintCmd{
-			AggregateFlags: models.AggregateFlags{
-				BigDirs: true,
-			},
-			SortFlags: models.SortFlags{
-				SortBy:  "size",
-				Reverse: true,
-			},
-			DisplayFlags: models.DisplayFlags{JSON: true},
-			Args:         []string{dbPath},
+			BigDirs: true,
+			SortBy:  "size",
+			Reverse: true,
+			JSON:    true,
+			Args:    []string{dbPath},
 		}
 		cmd.AfterApply()
 

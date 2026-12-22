@@ -22,7 +22,11 @@ func TestCheckUpdateUsesInjectedHTTPClient(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"tag_name":"vnext","assets":[{"name":%q,"browser_download_url":"https://example.test/disco"}]}`, whichFilename())
+		_, _ = fmt.Fprintf(
+			w,
+			`{"tag_name":"vnext","assets":[{"name":%q,"browser_download_url":"https://example.test/disco"}]}`,
+			whichFilename(),
+		)
 	}))
 	t.Cleanup(server.Close)
 

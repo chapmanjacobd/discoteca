@@ -76,7 +76,7 @@ func TestDiskUsageCmd_DirectoryScanPath(t *testing.T) {
 	}
 
 	cmd := &commands.DiskUsageCmd{
-		PrintCmd: commands.PrintCmd{Args: []string{dir}},
+		Args: []string{dir},
 	}
 	if err := cmd.AfterApply(); err != nil {
 		t.Fatalf("AfterApply failed: %v", err)

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -143,7 +142,7 @@ func TestMediaCheckCmd_AboveThresholdSimulateKeepsFile(t *testing.T) {
 	installFakeFFProbe(t, `{"streams":[{"r_frame_rate":"30/1","nb_read_frames":"1500"}],"format":{"duration":"100.0"}}`)
 
 	cmd := &commands.MediaCheckCmd{
-		CoreFlags:     models.CoreFlags{Simulate: true},
+		Simulate:      true,
 		Databases:     []string{fixture.DBPath},
 		FullScan:      true,
 		DeleteCorrupt: "0.4",

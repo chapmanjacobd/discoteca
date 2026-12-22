@@ -25,8 +25,8 @@ func TestMarkDeletedItem(t *testing.T) {
 	addCmd.Run(context.Background())
 
 	m := models.MediaWithDB{
-		Media: models.Media{Path: f1},
-		DB:    fixture.DBPath,
+		Path: f1,
+		DB:   fixture.DBPath,
 	}
 
 	if err := commands.MarkDeletedItem(context.Background(), m); err != nil {
@@ -58,8 +58,8 @@ func TestMoveMediaItem(t *testing.T) {
 
 	destDir := filepath.Join(fixture.TempDir, "moved")
 	m := models.MediaWithDB{
-		Media: models.Media{Path: f1},
-		DB:    fixture.DBPath,
+		Path: f1,
+		DB:   fixture.DBPath,
 	}
 
 	if err := commands.MoveMediaItem(context.Background(), destDir, m); err != nil {
@@ -94,7 +94,7 @@ func TestCopyMediaItem(t *testing.T) {
 
 	f1 := fixture.CreateDummyFile("media1.mp4")
 	m := models.MediaWithDB{
-		Media: models.Media{Path: f1},
+		Path: f1,
 	}
 
 	destDir := filepath.Join(fixture.TempDir, "copied")
@@ -119,7 +119,7 @@ func TestDeleteMediaItem(t *testing.T) {
 	f.Close()
 
 	m := models.MediaWithDB{
-		Media: models.Media{Path: f.Name()},
+		Path: f.Name(),
 	}
 
 	if err := commands.DeleteMediaItem(m); err != nil {
@@ -137,15 +137,13 @@ func TestExecutePostAction(t *testing.T) {
 
 	f1 := fixture.CreateDummyFile("media1.mp4")
 	m := models.MediaWithDB{
-		Media: models.Media{Path: f1},
-		DB:    fixture.DBPath,
+		Path: f1,
+		DB:   fixture.DBPath,
 	}
 
 	// Test mark-deleted
 	flags := models.GlobalFlags{
-		PostActionFlags: models.PostActionFlags{
-			PostAction: "mark-deleted",
-		},
+		PostAction: "mark-deleted",
 	}
 	// Manually init DB
 	dbConn := fixture.GetDB()
@@ -168,7 +166,7 @@ func TestExecutePostAction(t *testing.T) {
 
 func TestExecutePostAction_UnknownActionIsAnError(t *testing.T) {
 	flags := models.GlobalFlags{
-		PostActionFlags: models.PostActionFlags{PostAction: "explode"},
+		PostAction: "explode",
 	}
 	err := commands.ExecutePostAction(context.Background(), flags, nil)
 	if err == nil {
@@ -182,8 +180,8 @@ func TestExecutePostAction_SimulateChangesNothing(t *testing.T) {
 
 	f1 := fixture.CreateDummyFile("media1.mp4")
 	m := models.MediaWithDB{
-		Media: models.Media{Path: f1},
-		DB:    fixture.DBPath,
+		Path: f1,
+		DB:   fixture.DBPath,
 	}
 
 	destDir := filepath.Join(fixture.TempDir, "dest")
@@ -191,12 +189,10 @@ func TestExecutePostAction_SimulateChangesNothing(t *testing.T) {
 	for _, action := range []string{"delete", "move", "copy", "mark-deleted"} {
 		t.Run(action, func(t *testing.T) {
 			flags := models.GlobalFlags{
-				CoreFlags: models.CoreFlags{Simulate: true},
-				PostActionFlags: models.PostActionFlags{
-					PostAction: action,
-					MoveTo:     destDir,
-					CopyTo:     destDir,
-				},
+				Simulate:   true,
+				PostAction: action,
+				MoveTo:     destDir,
+				CopyTo:     destDir,
 			}
 			if err := commands.ExecutePostAction(context.Background(), flags, []models.MediaWithDB{m}); err != nil {
 				t.Fatalf("commands.ExecutePostAction failed: %v", err)
@@ -226,7 +222,7 @@ func TestCopyMediaItem_StreamsLargeFile(t *testing.T) {
 	}
 
 	destDir := filepath.Join(fixture.TempDir, "copied")
-	m := models.MediaWithDB{Media: models.Media{Path: src}}
+	m := models.MediaWithDB{Path: src}
 	if err := commands.CopyMediaItem(destDir, m); err != nil {
 		t.Fatalf("commands.CopyMediaItem failed: %v", err)
 	}

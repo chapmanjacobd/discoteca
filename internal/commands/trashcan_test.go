@@ -10,7 +10,6 @@ import (
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
 	"github.com/chapmanjacobd/discoteca/internal/db"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 // TestDeletedMedia tests querying and restoring deleted media items
@@ -29,8 +28,8 @@ func TestDeletedMedia(t *testing.T) {
 
 	t.Run("ListDeleted", func(t *testing.T) {
 		cmd := &commands.HistoryCmd{
-			Databases:    []string{dbPath},
-			DeletedFlags: models.DeletedFlags{OnlyDeleted: true},
+			Databases:   []string{dbPath},
+			OnlyDeleted: true,
 		}
 		// We expect 2 deleted items
 		media, _ := queryMedia(cmd)

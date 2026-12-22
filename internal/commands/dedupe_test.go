@@ -9,7 +9,6 @@ import (
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
 	"github.com/chapmanjacobd/discoteca/internal/db"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 	"github.com/chapmanjacobd/discoteca/internal/testutils"
 )
 
@@ -76,10 +75,8 @@ func TestDedupeCmd_Run(t *testing.T) {
 
 	cmd := &commands.DedupeCmd{
 		Databases: []string{fixture.DBPath},
-		CoreFlags: models.CoreFlags{NoConfirm: true},
-		DedupeFlags: models.DedupeFlags{
-			TitleOnly: true,
-		},
+		NoConfirm: true,
+		TitleOnly: true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("commands.DedupeCmd failed: %v", err)
@@ -113,9 +110,9 @@ func TestDedupeCmd_SimulateChangesNothing(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.DedupeCmd{
-		Databases:   []string{fixture.DBPath},
-		CoreFlags:   models.CoreFlags{Simulate: true},
-		DedupeFlags: models.DedupeFlags{TitleOnly: true},
+		Databases: []string{fixture.DBPath},
+		Simulate:  true,
+		TitleOnly: true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("commands.DedupeCmd failed: %v", err)
@@ -140,9 +137,9 @@ func TestDedupeCmd_FailedRemoverKeepsRowActive(t *testing.T) {
 	defer fixture.Cleanup()
 
 	cmd := &commands.DedupeCmd{
-		Databases:   []string{fixture.DBPath},
-		CoreFlags:   models.CoreFlags{NoConfirm: true},
-		DedupeFlags: models.DedupeFlags{TitleOnly: true, DedupeCmd: "false"},
+		Databases: []string{fixture.DBPath},
+		NoConfirm: true,
+		TitleOnly: true, DedupeCmd: "false",
 	}
 	if err := cmd.Run(context.Background()); err == nil {
 		t.Fatal("expected a failing dedupe command to return an error")
@@ -185,9 +182,9 @@ func TestDedupeCmd_SimulateFSCandidateCollectionDoesNotSetDeduped(t *testing.T) 
 	sqlDB.Close()
 
 	cmd := &commands.DedupeCmd{
-		Databases:   []string{fixture.DBPath},
-		CoreFlags:   models.CoreFlags{Simulate: true},
-		DedupeFlags: models.DedupeFlags{Filesystem: true},
+		Databases:  []string{fixture.DBPath},
+		Simulate:   true,
+		Filesystem: true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("commands.DedupeCmd failed: %v", err)
@@ -215,11 +212,9 @@ func TestDedupeCmd_TrashSimulateDoesNotInvokeTrash(t *testing.T) {
 
 	cmd := &commands.DedupeCmd{
 		Databases: []string{fixture.DBPath},
-		CoreFlags: models.CoreFlags{Simulate: true},
-		DedupeFlags: models.DedupeFlags{
-			TitleOnly: true,
-		},
-		Trash: true,
+		Simulate:  true,
+		TitleOnly: true,
+		Trash:     true,
 	}
 	if err := cmd.Run(context.Background()); err != nil {
 		t.Fatalf("commands.DedupeCmd failed: %v", err)

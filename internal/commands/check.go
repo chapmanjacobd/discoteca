@@ -144,9 +144,10 @@ func (c *CheckCmd) checkDatabase(
 		CoreFlags:        c.CoreFlags,
 		PathFilterFlags:  c.PathFilterFlags,
 		MediaFilterFlags: c.MediaFilterFlags,
+
+		HideDeleted: true,
+		All:         true,
 	}
-	flags.HideDeleted = true
-	flags.All = true
 
 	allMedia, err := query.MediaQuery(ctx, []string{dbPath}, flags)
 	if err != nil {

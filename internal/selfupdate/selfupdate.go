@@ -289,8 +289,10 @@ func replaceBinary(curp, newp string) error {
 	return nil
 }
 
-var githubAPIURL = "https://api.github.com/repos/chapmanjacobd/discoteca/releases/latest"
-var httpClient = http.DefaultClient
+var (
+	githubAPIURL = "https://api.github.com/repos/chapmanjacobd/discoteca/releases/latest"
+	httpClient   = http.DefaultClient
+)
 
 func checkUpdate(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)

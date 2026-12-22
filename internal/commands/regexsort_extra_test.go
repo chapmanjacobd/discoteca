@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
-	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 func regexSortOutput(t *testing.T, cmd *commands.RegexSortCmd) string {
@@ -21,8 +20,8 @@ func regexSortOutput(t *testing.T, cmd *commands.RegexSortCmd) string {
 
 func TestRegexSortCmd_DuplicateLinesArePreserved(t *testing.T) {
 	cmd := &commands.RegexSortCmd{
-		TextProcessingFlags: models.TextProcessingFlags{Preprocess: true},
-		Reader:              strings.NewReader("red apple\nred apple\n"),
+		Preprocess: true,
+		Reader:     strings.NewReader("red apple\nred apple\n"),
 	}
 	output := regexSortOutput(t, cmd)
 	if strings.Count(output, "red apple") != 2 {
@@ -53,8 +52,8 @@ func TestRegexSortCmd_SortStrategies(t *testing.T) {
 	for _, strategy := range strategies {
 		t.Run(strategy, func(t *testing.T) {
 			cmd := &commands.RegexSortCmd{
-				TextProcessingFlags: models.TextProcessingFlags{LineSorts: []string{strategy}},
-				Reader:              strings.NewReader("red apple\nred apple\nbroccoli\nyellow fruit\n"),
+				LineSorts: []string{strategy},
+				Reader:    strings.NewReader("red apple\nred apple\nbroccoli\nyellow fruit\n"),
 			}
 			output := regexSortOutput(t, cmd)
 			if strings.Count(output, "\n") != 4 {
@@ -68,8 +67,8 @@ func TestRegexSortCmd_WordSortStrategiesKeepLines(t *testing.T) {
 	for _, strategy := range []string{"index", "lastindex", "count", "dup", "unique", "linecount"} {
 		t.Run(strategy, func(t *testing.T) {
 			cmd := &commands.RegexSortCmd{
-				TextProcessingFlags: models.TextProcessingFlags{WordSorts: []string{strategy}},
-				Reader:              strings.NewReader("gamma beta gamma\nalpha beta\n"),
+				WordSorts: []string{strategy},
+				Reader:    strings.NewReader("gamma beta gamma\nalpha beta\n"),
 			}
 			output := regexSortOutput(t, cmd)
 			if strings.Count(output, "\n") != 2 {
