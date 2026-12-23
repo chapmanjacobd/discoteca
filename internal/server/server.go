@@ -207,6 +207,7 @@ func (c *Server) registerAPIRoutes(mux *http.ServeMux) {
 		{"/api/subtitles", c.HandleSubtitles},
 		{"/api/thumbnail", c.HandleThumbnail},
 		{"/opds", c.HandleOPDS},
+		{"/opds/", c.HandleOPDS},
 		{"/api/trash", c.HandleTrash},
 		{"/api/empty-bin", c.HandleEmptyBin},
 	}
