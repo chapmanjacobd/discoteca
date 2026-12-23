@@ -3,6 +3,7 @@ package reading_test
 import (
 	"archive/zip"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -98,5 +99,23 @@ func TestConvertComicToOEBRejectsMalformedAndUnsupported(t *testing.T) {
 
 	if _, err := reading.ConvertComicToOEB(context.Background(), filepath.Join(t.TempDir(), "book.txt")); err == nil {
 		t.Error("expected unsupported format to fail")
+	}
+}
+
+func TestConvertComicToOEBReportsMissingCBRExtractor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("PATH handling differs on Windows")
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(t.TempDir(), "cache"))
+	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
+
+	comicPath := filepath.Join(t.TempDir(), "broken.cbr")
+	if err := os.WriteFile(comicPath, []byte("not a rar"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := reading.ConvertComicToOEB(context.Background(), comicPath)
+	if !errors.Is(err, reading.ErrComicExtractorNotFound) {
+		t.Fatalf("error = %v, want ErrComicExtractorNotFound", err)
 	}
 }

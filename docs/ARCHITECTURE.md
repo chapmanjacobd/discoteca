@@ -87,16 +87,17 @@ database or to Calibre.
 ## Reader parity
 
 The document viewer uses format-specific read-only paths: PDFs are served
-directly, TXT/Markdown and single HTML files are rendered without requiring an
-external converter, CBZ comics are read natively, and CBR comics use
-`unrar`/`unar`. Other ebook formats (EPUB, MOBI, AZW3, FB2, DjVu, DOCX, ODT,
-RTF) use calibre's `ebook-convert`. Converted documents and comics are served
-through a TOC wrapper with page/chapter navigation, and all document and asset
-requests require the file to be present in a configured database and remain
-within the document directory. Reading progress is stored through
+directly, TXT/Markdown and single HTML/XHTML files are rendered without
+requiring an external converter, CBZ comics are read natively, and CBR comics
+use `unrar`/`unar`. Other ebook formats (EPUB, MOBI, AZW3, FB2, DjVu, DOCX,
+ODT, RTF) use calibre's `ebook-convert`. Converted documents and comics are
+served through a TOC wrapper with page/chapter navigation, and all document and
+asset requests require the file to be present in a configured database and
+remain within the document directory. Reading progress is stored through
 `/api/document-progress` and the local fallback, separate from playback
 progress. Unsupported extensions return 415, malformed documents return 422,
-and a missing converter returns 501 with an explicit message.
+and a missing converter or comic extractor returns 501 with an explicit
+message.
 
 ## Dependency rules
 

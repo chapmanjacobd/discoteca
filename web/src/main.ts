@@ -5337,13 +5337,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function getDocumentScrollMetrics(ctx: { win: Window; doc: Document }): {
+        scrollTop: number;
+        scrollHeight: number;
+        clientHeight: number;
+    } | null {
+        const root = ctx.doc.documentElement;
+        const body = ctx.doc.body;
+        if (!root && !body) return null;
+
+        return {
+            scrollTop: ctx.win.scrollY || root?.scrollTop || body?.scrollTop || 0,
+            scrollHeight: root?.scrollHeight || body?.scrollHeight || 0,
+            clientHeight: ctx.win.innerHeight || root?.clientHeight || body?.clientHeight || 0
+        };
+    }
+
     function readDocumentProgress(iframe: HTMLIFrameElement): { scrollPercent: number; chapter: string } | null {
         const ctx = getDocumentScrollContext(iframe);
         if (!ctx) return null;
+        const metrics = getDocumentScrollMetrics(ctx);
+        if (!metrics) return null;
 
-        const scrollTop = ctx.win.scrollY || ctx.doc.documentElement.scrollTop || ctx.doc.body?.scrollTop || 0;
-        const scrollHeight = ctx.doc.documentElement.scrollHeight || ctx.doc.body?.scrollHeight || 0;
-        const clientHeight = ctx.win.innerHeight || ctx.doc.documentElement.clientHeight;
+        const { scrollTop, scrollHeight, clientHeight } = metrics;
         if (scrollHeight <= clientHeight) {
             // A short chapter still has a meaningful chapter position even
             // though there is nothing to scroll within it.
@@ -5558,8 +5574,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const scrollHeight = ctx.doc.documentElement.scrollHeight || ctx.doc.body?.scrollHeight || 0;
-            const clientHeight = ctx.win.innerHeight || ctx.doc.documentElement.clientHeight;
+            const metrics = getDocumentScrollMetrics(ctx);
+            if (!metrics) {
+                window.setTimeout(tryApply, 200);
+                return;
+            }
+
+            const { scrollHeight, clientHeight } = metrics;
             if (scrollHeight <= clientHeight) {
                 // A fully loaded short chapter has nothing to scroll; start
                 // tracking instead of waiting for the deadline.
@@ -5676,7 +5697,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Check if this is a calibre-supported format that should be converted
         const ext = item.path.split('.').pop().toLowerCase();
-        const calibreFormats = ['epub', 'mobi', 'azw', 'azw3', 'fb2', 'djvu', 'cbz', 'cbr', 'docx', 'odt', 'rtf', 'txt', 'md', 'html', 'htm', 'pdf'];
+        const calibreFormats = ['epub', 'mobi', 'azw', 'azw3', 'fb2', 'djvu', 'cbz', 'cbr', 'docx', 'odt', 'rtf', 'txt', 'md', 'markdown', 'html', 'htm', 'xhtml', 'pdf'];
 
         if (calibreFormats.includes(ext)) {
             // Set default transcode state for text files if not set

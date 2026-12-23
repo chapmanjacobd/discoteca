@@ -168,6 +168,9 @@ rm -rf "$COMIC_TMP"
 # Malformed EPUB fixture for reader error handling
 printf 'this is not a valid epub archive\n' > "$MEDIA_DIR/documents/broken.epub"
 
+# Unsupported document extension fixture for reader error handling
+printf 'not a supported document format\n' > "$MEDIA_DIR/documents/unsupported.zip"
+
 # VTT subtitle files (external subtitles for caption scanning)
 cat > "$MEDIA_DIR/videos/test_video1.vtt" << 'VTT'
 WEBVTT

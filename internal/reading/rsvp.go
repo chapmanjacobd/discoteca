@@ -38,9 +38,9 @@ func QuickWordCount(ctx context.Context, path string, size int64) (int, error) {
 	var err error
 
 	switch ext {
-	case ".txt", ".md", ".log", ".ini", ".conf", ".cfg", ".text":
+	case ".txt", ".md", ".markdown", ".log", ".ini", ".conf", ".cfg", ".text":
 		count, err = countWordsFromPlainText(path)
-	case ".html", ".htm":
+	case ".html", ".htm", ".xhtml":
 		count, err = countWordsFromHTML(path, size)
 	case ".epub", ".mobi", ".azw3", ".docx", ".odt":
 		count, err = countWordsFromEbooks(path)
@@ -196,7 +196,7 @@ func EstimateWordCountFromSize(path string, size int64) int {
 		// Office documents have XML overhead, styles, metadata
 		// Assume 6-7 bytes per word
 		bytesPerWord = 6.5
-	case ".html", ".htm":
+	case ".html", ".htm", ".xhtml":
 		// HTML has tags but usually less embedded content
 		// Assume 4-5 bytes per word
 		bytesPerWord = 4.5

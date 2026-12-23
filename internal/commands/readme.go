@@ -116,7 +116,7 @@ func writeDependencies(sb *strings.Builder) {
 	)
 	sb.WriteString("- `mpv` - Playback control, keyboard shortcuts, playlist management\n\n")
 	sb.WriteString("### Document & Ebook Support\n\n")
-	sb.WriteString("- `calibre` - Ebook conversion (mobi, azw, fb2, djvu, cbz, cbr, old Office formats)\n")
+	sb.WriteString("- `calibre` - Ebook conversion (mobi, azw, fb2, djvu, old Office formats)\n")
 	sb.WriteString("- `poppler-utils` - PDF text extraction (`pdftotext`) and thumbnails (`pdftoppm`)\n")
 	sb.WriteString("- `unrtf` - RTF document text extraction\n")
 	sb.WriteString("- `ghostscript` - PostScript text extraction (`ps2ascii`, `pstotext`)\n\n")
@@ -181,7 +181,7 @@ func writeCalibreRefresh(sb *strings.Builder) {
 func writeReaderAndOPDS(sb *strings.Builder) {
 	sb.WriteString("## Reader and OPDS catalog\n\n")
 	sb.WriteString(
-		"The document viewer opens PDFs directly, renders TXT/Markdown and single HTML files without an external converter, reads CBZ comics natively, and uses `unrar`/`unar` for CBR comics. Other ebook formats use calibre. Converted documents and comics get chapter or page navigation, and reading progress is saved through `/api/document-progress` plus a local fallback (read-only mode keeps local progress only). Document and asset requests are limited to files in configured databases and their document directories. Unsupported formats return 415, malformed documents return 422, and a missing converter returns 501.\n\n",
+		"The document viewer opens PDFs directly, renders TXT/Markdown and single HTML/XHTML files without an external converter, reads CBZ comics natively, and uses `unrar`/`unar` for CBR comics. Other ebook formats use calibre. Converted documents and comics get chapter or page navigation, and reading progress is saved through `/api/document-progress` plus a local fallback (read-only mode keeps local progress only). Document and asset requests are limited to files in configured databases and their document directories. Unsupported formats return 415, malformed documents return 422, and a missing converter or comic extractor returns 501.\n\n",
 	)
 	sb.WriteString(
 		"`GET /opds` serves a read-only OPDS 1.2 catalog that reuses the same library databases, filters, folders, and categories as the web UI. It provides root navigation, folders, categories/languages, OpenSearch (`/opds/search.xml`), paginated search results (`/opds/search`), and item detail/acquisition (`/opds/item?path=...`). Entries include available on-demand metadata, thumbnails, stable continuation links, and direct acquisition links for every available format. OPDS never edits metadata or writes to Calibre.\n\n",

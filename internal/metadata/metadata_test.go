@@ -42,6 +42,35 @@ func TestExtract_BasicInfo(t *testing.T) {
 	}
 }
 
+func TestExtract_DocumentFormatsUseTextMediaType(t *testing.T) {
+	tests := []struct {
+		filename string
+	}{
+		{"notes.txt"},
+		{"notes.md"},
+		{"notes.markdown"},
+		{"chapter.html"},
+		{"chapter.htm"},
+		{"chapter.xhtml"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.filename, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), tt.filename)
+			if err := os.WriteFile(path, []byte("document content"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			meta, err := metadata.Extract(context.Background(), path, metadata.ExtractOptions{})
+			if err != nil {
+				t.Fatalf("metadata.Extract failed: %v", err)
+			}
+			if !meta.Media.MediaType.Valid || meta.Media.MediaType.String != "text" {
+				t.Errorf("media_type = %v, want text", meta.Media.MediaType)
+			}
+		})
+	}
+}
+
 func TestExtract_MimeTypes(t *testing.T) {
 	tests := []struct {
 		filename string

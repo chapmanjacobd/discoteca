@@ -24,6 +24,10 @@ var comicImageExtensions = map[string]bool{
 	".avif": true,
 }
 
+// ErrComicExtractorNotFound reports that neither unrar nor unar is installed
+// for reading CBR archives. Callers can distinguish this from a malformed file.
+var ErrComicExtractorNotFound = errors.New("no RAR extractor found (install unrar or unar)")
+
 type comicPageSource struct {
 	name string
 	open func() (io.ReadCloser, error)
@@ -155,7 +159,7 @@ func listCBRComicPages(ctx context.Context, inputPath string) ([]comicPageSource
 	unarBin, unarErr := exec.LookPath("unar")
 	if unrarErr != nil && unarErr != nil {
 		cleanup()
-		return nil, nil, errors.New("no RAR extractor found (install unrar or unar)")
+		return nil, nil, ErrComicExtractorNotFound
 	}
 
 	var cmd *exec.Cmd

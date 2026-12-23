@@ -103,4 +103,25 @@ test.describe('Reader Parity', () => {
 
     await viewerPage.closeDocumentModal();
   });
+
+  test('reports unsupported document formats with 415', async ({ mediaPage, server }) => {
+    await mediaPage.goto(server.getBaseUrl());
+    await mediaPage.search('.zip');
+
+    const card = mediaPage.mediaCards.filter({ hasText: /unsupported/i }).first();
+    await expect(card).toBeVisible();
+    const path = await card.getAttribute('data-path');
+    if (!path) throw new Error('missing data-path');
+
+    const encodedPath = path
+      .replace(/^\/+/, '')
+      .split('/')
+      .map(encodeURIComponent)
+      .join('/');
+    const response = await mediaPage.page.request.get(
+      new URL(`/api/epub/${encodedPath}`, server.getBaseUrl()).toString()
+    );
+    expect(response.status()).toBe(415);
+    expect(await response.text()).toMatch(/Unsupported document format/);
+  });
 });

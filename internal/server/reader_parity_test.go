@@ -35,6 +35,35 @@ func writeReaderTestCBZ(t *testing.T, path string, pages map[string]string) {
 	}
 }
 
+func TestReaderMarkdownNativeRendering(t *testing.T) {
+	dbPath, sqlDB := setupMetadataDetailsDB(t)
+	dir := filepath.Dir(dbPath)
+	mdPath := filepath.Join(dir, "notes.markdown")
+	if err := os.WriteFile(mdPath, []byte("# Heading\n\nMarkdown body"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(
+		`INSERT INTO media (path, title, media_type, time_deleted) VALUES (?, 'Notes', 'text', 0)`,
+		mdPath,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := &server.Server{Databases: []string{dbPath}, ReadOnly: true}
+	defer srv.Close()
+
+	w := getOPDS(t, srv, "/api/epub/"+strings.TrimPrefix(mdPath, "/"))
+	if w.Code != 200 {
+		t.Fatalf("Markdown status = %d, body = %s", w.Code, w.Body.String())
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if !strings.Contains(w.Body.String(), "Markdown body") {
+		t.Errorf("Markdown content missing: %s", w.Body.String())
+	}
+}
+
 func TestReaderTXTNativeRenderingAndSecurity(t *testing.T) {
 	dbPath, sqlDB := setupMetadataDetailsDB(t)
 	dir := filepath.Dir(dbPath)
@@ -246,5 +275,38 @@ func TestReaderMissingConverterIsExplicit(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "calibre") {
 		t.Errorf("missing converter message = %q", w.Body.String())
+	}
+}
+
+func TestReaderMissingComicExtractorIsExplicit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("PATH handling differs on Windows")
+	}
+	dbPath, sqlDB := setupMetadataDetailsDB(t)
+	dir := filepath.Dir(dbPath)
+	comicPath := filepath.Join(dir, "book.cbr")
+	if err := os.WriteFile(comicPath, []byte("dummy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(
+		`INSERT INTO media (path, title, media_type, time_deleted) VALUES (?, 'Comic', 'text', 0)`,
+		comicPath,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(t.TempDir(), "cache"))
+	t.Setenv("HOME", filepath.Join(t.TempDir(), "home"))
+
+	srv := &server.Server{Databases: []string{dbPath}, ReadOnly: true}
+	defer srv.Close()
+
+	w := getOPDS(t, srv, "/api/epub/"+strings.TrimPrefix(comicPath, "/"))
+	if w.Code != 501 {
+		t.Fatalf("missing comic extractor status = %d, want 501: %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "unrar") {
+		t.Errorf("missing comic extractor message = %q", w.Body.String())
 	}
 }

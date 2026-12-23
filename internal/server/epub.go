@@ -182,7 +182,7 @@ func (c *Server) resolveDocAndAssetPath(pathParts string) (docPath, assetPath st
 	ebookExts := []string{
 		".epub", ".mobi", ".azw", ".azw3", ".fb2", ".djvu",
 		".cbz", ".cbr", ".docx", ".odt", ".rtf", ".txt",
-		".md", ".html", ".htm", ".pdf", ".xhtml", ".opf", ".ncx",
+		".md", ".markdown", ".html", ".htm", ".pdf", ".xhtml", ".opf", ".ncx",
 		".oeb", ".oebps", ".xml",
 	}
 
@@ -311,6 +311,15 @@ func (c *Server) serveConvertedWith(w http.ResponseWriter, r *http.Request, req 
 			http.Error(
 				w,
 				"Document preview requires calibre (install ebook-convert)",
+				http.StatusNotImplemented,
+			)
+			return
+		}
+		if errors.Is(err, reading.ErrComicExtractorNotFound) {
+			logging.Log.Warn("Comic preview requires a RAR extractor", "path", req.docPath, "error", err)
+			http.Error(
+				w,
+				"Comic preview requires unrar or unar",
 				http.StatusNotImplemented,
 			)
 			return

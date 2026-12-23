@@ -60,9 +60,10 @@ var ImageExtensions = []string{
 
 var TextExtensions = []string{
 	"azw", "azw3", "azw4", "cbc", "chm", "djv", "djvu", "doc", "docx", "dot",
-	"epub", "fb2", "fbz", "htmlz", "ind", "indd", "indt", "lit", "lrf", "md",
-	"mobi", "odt", "pdb", "pdf", "pml", "pot", "pps", "ppt", "prc", "rb",
-	"rtf", "snb", "tcr", "txt", "txtz", "vsd", "xls", "xlt",
+	"epub", "fb2", "fbz", "htm", "html", "htmlz", "ind", "indd", "indt", "lit",
+	"lrf", "md", "markdown", "mobi", "odt", "pdb", "pdf", "pml", "pot", "pps",
+	"ppt", "prc", "rb", "rtf", "snb", "tcr", "txt", "txtz", "vsd", "xhtml",
+	"xls", "xlt",
 }
 
 var ArchiveExtensions = []string{
