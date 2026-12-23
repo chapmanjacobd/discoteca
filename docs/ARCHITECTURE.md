@@ -15,6 +15,11 @@ These are deliberate non-goals:
 - Minimize configuration options by choosing sensible defaults.
 - Prioritize browsing, searching, reading, and downloading over write-heavy
   workflows.
+- Do not create a special multi-format book experience. Folders remain the
+  primary grouping and navigation model.
+- Do not put every Calibre field into the default cards, lists, or filters.
+  Formats, authors, series/index, publisher, tags, language, rating,
+  description, identifiers, and publication metadata are on-demand views.
 - Do not provide direct metadata editing or manual ebook-conversion tools.
   Calibre remains the source of truth for ebook metadata and conversion.
 - Do not add service-specific integrations when a generic mechanism can solve
