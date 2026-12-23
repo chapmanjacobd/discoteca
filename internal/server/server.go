@@ -174,6 +174,8 @@ func (c *Server) registerAPIRoutes(mux *http.ServeMux) {
 		{"/api/ratings", c.HandleRatings},
 		{"/api/query", c.HandleQuery},
 		{"/api/metadata", c.HandleMetadata},
+		{"/api/metadata/details", c.HandleMetadataDetails},
+		{"/api/metadata-details", c.HandleMetadataDetails},
 		{"/api/play", c.HandlePlay},
 		{"/api/delete", c.HandleDelete},
 		{"/api/progress", c.HandleProgress},
