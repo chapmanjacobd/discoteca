@@ -158,6 +158,9 @@ func TestOPDSNavigationRootAndSearchDescription(t *testing.T) {
 	if !strings.Contains(w.Body.String(), "/opds/search?q=") {
 		t.Errorf("search template missing: %s", w.Body.String())
 	}
+	if !strings.Contains(w.Body.String(), "q={searchTerms}") {
+		t.Errorf("search template placeholder missing: %s", w.Body.String())
+	}
 }
 
 func TestOPDSFoldersAndAcquisitionLinks(t *testing.T) {
@@ -444,6 +447,51 @@ func TestOPDSCategoriesAndFilteredSearch(t *testing.T) {
 	search := decodeOPDSFeed(t, getOPDS(t, srv, "/opds/search?q=Beta"))
 	if len(search.Entries) != 1 || search.Entries[0].Title != "Beta" {
 		t.Errorf("search q results = %#v", search.Entries)
+	}
+}
+
+func TestOPDSCategoriesPagination(t *testing.T) {
+	dbPath, sqlDB := setupMetadataDetailsDB(t)
+	for i := range 5 {
+		path := "/library/Book " + string(rune('A'+i)) + ".epub"
+		seedOPDSMedia(t, sqlDB, path, "Book", "text")
+		if _, err := sqlDB.Exec(
+			`UPDATE media SET categories = ? WHERE path = ?`,
+			";Category "+string(rune('A'+i))+";",
+			path,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := &server.Server{Databases: []string{dbPath}, ReadOnly: true}
+	defer srv.Close()
+
+	first := decodeOPDSFeed(t, getOPDS(t, srv, "/opds/categories?limit=2"))
+	if first.Total != 6 || len(first.Entries) != 2 {
+		t.Fatalf("first categories page total=%d entries=%d", first.Total, len(first.Entries))
+	}
+	next, ok := findOPDSLink(first.Links, "next")
+	if !ok || !strings.Contains(next.Href, "offset=2") {
+		t.Fatalf("categories next link = %#v", next)
+	}
+	seen := map[string]bool{}
+	pages := []opdsTestFeed{first}
+	for nextHref := next.Href; nextHref != ""; {
+		page := decodeOPDSFeed(t, getOPDS(t, srv, nextHref))
+		pages = append(pages, page)
+		link, ok := findOPDSLink(page.Links, "next")
+		if !ok {
+			break
+		}
+		nextHref = link.Href
+	}
+	for _, page := range pages {
+		for _, entry := range page.Entries {
+			seen[entry.ID] = true
+		}
+	}
+	if len(seen) != 6 {
+		t.Errorf("categories pagination saw %d unique entries, want 6", len(seen))
 	}
 }
 

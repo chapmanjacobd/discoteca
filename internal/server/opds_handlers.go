@@ -484,7 +484,7 @@ func (c *Server) handleOPDSRoot(w http.ResponseWriter, r *http.Request) {
 
 func (c *Server) handleOPDSSearchDescription(w http.ResponseWriter, r *http.Request) {
 	base := opdsBaseURL(r)
-	template := opdsURL(base, "/opds/search", url.Values{"q": {"{searchTerms}"}})
+	template := base + "/opds/search?q={searchTerms}"
 	w.Header().Set("Content-Type", "application/opensearchdescription+xml;charset=utf-8")
 	_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?>
 <OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
@@ -927,6 +927,11 @@ func (c *Server) handleOPDSCategories(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
 		return
 	}
+	limit, offset, err := parseOPDSPagination(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	counts := make(map[string]int64)
 	isCustom := make(map[string]bool)
@@ -937,6 +942,15 @@ func (c *Server) handleOPDSCategories(w http.ResponseWriter, r *http.Request) {
 	}
 	languages := c.opdsLanguageCounts(r.Context(), dbs)
 	entries := buildOPDSCategoryOptions(counts, languages)
+	total := len(entries)
+	if offset >= len(entries) {
+		entries = []opdsCategoryOption{}
+	} else {
+		entries = entries[offset:]
+		if len(entries) > limit {
+			entries = entries[:limit]
+		}
+	}
 
 	base := opdsBaseURL(r)
 	updated := opdsNow()
@@ -955,16 +969,25 @@ func (c *Server) handleOPDSCategories(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	links := opdsPagination{
+		request: r,
+		base:    base,
+		total:   total,
+		limit:   limit,
+		offset:  offset,
+	}.links(opdsAtomType)
+	links = append(links, opdsLink{Rel: "start", Href: base + "/opds", Type: opdsAtomType})
+
 	feed := opdsFeed{
-		ID:      base + "/opds/categories",
+		ID:      opdsURL(base, r.URL.Path, r.URL.Query()),
 		Title:   "Categories",
 		Updated: updated,
 		Kind:    opdsAtomType,
-		Links: []opdsLink{
-			{Rel: "self", Href: base + "/opds/categories", Type: opdsAtomType},
-			{Rel: "start", Href: base + "/opds", Type: opdsAtomType},
-		},
+		Links:   links,
 		Entries: feedEntries,
+		Total:   total,
+		Limit:   limit,
+		Offset:  offset,
 	}
 	writeOPDSFeed(w, feed)
 }
