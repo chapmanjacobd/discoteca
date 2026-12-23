@@ -71,6 +71,33 @@ items. It never writes back to Calibre, remains available with
 folder navigation, search controls, and filters. The web metadata modal loads
 the view only when the user opens details.
 
+## Read-only OPDS catalog
+
+`GET /opds` exposes a navigable, read-only OPDS 1.2 catalog using the same
+library databases, media filters, folder paths, and category/language queries
+as the web UI. The root feed links to folders, categories, OpenSearch
+(`/opds/search.xml`), search results (`/opds/search`), and item detail
+(`/opds/item?path=...`). Feeds are paginated with stable offset continuation
+links. Acquisition links point directly to `/api/raw` for every available
+format, thumbnails use `/api/thumbnail`, and on-demand Calibre metadata
+(authors, series, tags, language, rating, description, identifiers, and
+publication metadata) is included when cached. No OPDS endpoint writes to a
+database or to Calibre.
+
+## Reader parity
+
+The document viewer uses format-specific read-only paths: PDFs are served
+directly, TXT/Markdown and single HTML files are rendered without requiring an
+external converter, CBZ comics are read natively, and CBR comics use
+`unrar`/`unar`. Other ebook formats (EPUB, MOBI, AZW3, FB2, DjVu, DOCX, ODT,
+RTF) use calibre's `ebook-convert`. Converted documents and comics are served
+through a TOC wrapper with page/chapter navigation, and all document and asset
+requests require the file to be present in a configured database and remain
+within the document directory. Reading progress is stored through
+`/api/document-progress` and the local fallback, separate from playback
+progress. Unsupported extensions return 415, malformed documents return 422,
+and a missing converter returns 501 with an explicit message.
+
 ## Dependency rules
 
 - `models` must not import `db`.

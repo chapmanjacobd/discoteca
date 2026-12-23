@@ -139,6 +139,12 @@ For example, `disco database add` and `disco add` run the same command.
 
 The default media cards, folder navigation, search controls, and filters are unchanged. Richer catalog fields (formats, authors, series and series index, publisher, tags, language, rating, description, identifiers, and publication metadata) are available on demand from the metadata modal's `Show details` button or `GET /api/metadata/details?db=...&path=...`. The API reads a local read-only snapshot of the imported catalog fields that is refreshed from Calibre on each import, and it never writes back to Calibre. The details view remains available with `disco serve --read-only`.
 
+## Reader and OPDS catalog
+
+The document viewer opens PDFs directly, renders TXT/Markdown and single HTML files without an external converter, reads CBZ comics natively, and uses `unrar`/`unar` for CBR comics. Other ebook formats use calibre. Converted documents and comics get chapter or page navigation, and reading progress is saved through `/api/document-progress` plus a local fallback (read-only mode keeps local progress only). Document and asset requests are limited to files in configured databases and their document directories. Unsupported formats return 415, malformed documents return 422, and a missing converter returns 501.
+
+`GET /opds` serves a read-only OPDS 1.2 catalog that reuses the same library databases, filters, folders, and categories as the web UI. It provides root navigation, folders, categories/languages, OpenSearch (`/opds/search.xml`), paginated search results (`/opds/search`), and item detail/acquisition (`/opds/item?path=...`). Entries include available on-demand metadata, thumbnails, stable continuation links, and direct acquisition links for every available format. OPDS never edits metadata or writes to Calibre.
+
 ## Commands
 
 ### Media collection
