@@ -9,18 +9,18 @@ import (
 // CoreFlags are essential flags shared across most binaries/commands
 type CoreFlags struct {
 	// Common options
-	Verbose   int  `help:"Enable verbose logging (-v for info, -vv for debug)" short:"v" env:"DISCO_VERBOSE" type:"counter"`
+	Verbose   int  `help:"Enable verbose logging (-v for info, -vv for debug)" short:"v" env:"DISCO_VERBOSE"          type:"counter"`
 	Simulate  bool `help:"Dry run; don't actually do anything"`
-	DryRun    bool `                                                                                                        kong:"-"` // Derived from Simulate
+	DryRun    bool `                                                                                         kong:"-"` // Derived from Simulate
 	NoConfirm bool `help:"Don't ask for confirmation"                          short:"y"`
-	Yes       bool `                                                                                                        kong:"-"` // Derived from NoConfirm
+	Yes       bool `                                                                                         kong:"-"` // Derived from NoConfirm
 }
 
 type QueryFlags struct {
-	Query  string `help:"Raw SQL query (overrides all query building)" short:"q" group:"Query"`
-	Limit  int    `help:"Limit results per database"                   short:"L" group:"Query" default:"100"`
-	All    bool   `help:"Return all results (no limit)"                short:"a" group:"Query"`
-	Offset int    `help:"Skip N results"                                         group:"Query"`
+	Query  string `help:"Raw SQL query (overrides all query building)"               short:"q" group:"Query"`
+	Limit  int    `help:"Limit results per database"                   default:"100" short:"L" group:"Query"`
+	All    bool   `help:"Return all results (no limit)"                              short:"a" group:"Query"`
+	Offset int    `help:"Skip N results"                                                       group:"Query"`
 }
 
 type PathFilterFlags struct {
@@ -32,43 +32,43 @@ type PathFilterFlags struct {
 }
 
 type FilterFlags struct {
-	Search           []string `help:"Search terms (space-separated for AND, | for OR)"                       group:"Filter"`
-	Size             []string `help:"Size range (e.g., >100MB, 1GB%10)"                                      group:"Filter" short:"S"`
-	Duration         []string `help:"Duration range (e.g., >1hour, 30min%10)"                                group:"Filter" short:"d"`
-	Modified         []string `help:"Filter by modification time"                                            group:"Filter"`
-	Created          []string `help:"Filter by creation time"                                                group:"Filter"`
-	Downloaded       []string `help:"Filter by download time"                                                group:"Filter"`
-	DurationFromSize string   `help:"Constrain media to duration of videos which match any size constraints" group:"Filter"`
-	Watched          *bool    `help:"Filter by watched status (true/false)"                                  group:"Filter"`
-	Unfinished       bool     `help:"Has playhead but not finished"                                          group:"Filter"`
-	Partial          string   `help:"Filter by partial playback status"                                      group:"Filter" short:"P"`
-	PlayCountMin     *int     `help:"Minimum play count"                                                     group:"Filter"`
-	PlayCountMax     *int     `help:"Maximum play count"                                                     group:"Filter"`
-	Completed        bool     `help:"Show only completed items"                                              group:"Filter"`
-	InProgress       bool     `help:"Show only items in progress"                                            group:"Filter"`
-	WithCaptions     bool     `help:"Show only items with captions"                                          group:"Filter"`
-	FlexibleSearch   bool     `help:"Flexible search (fuzzy)"                                                group:"Filter"`
-	Exact            bool     `help:"Exact match for search"                                                 group:"Filter"`
-	Where            []string `help:"SQL where clause(s)"                                                    group:"Filter" short:"w"`
-	Exists           bool     `help:"Filter out non-existent files"                                          group:"Filter"`
-	FetchSiblings    string   `help:"Fetch siblings of matched files (each, all, if-audiobook)"              group:"Filter" short:"o"`
-	FetchSiblingsMax int      `help:"Maximum number of siblings to fetch"                                    group:"Filter"`
+	Search           []string `help:"Search terms (space-separated for AND, | for OR)"                                 group:"Filter"`
+	Size             []string `help:"Size range (e.g., >100MB, 1GB%10)"                                      short:"S" group:"Filter"`
+	Duration         []string `help:"Duration range (e.g., >1hour, 30min%10)"                                short:"d" group:"Filter"`
+	Modified         []string `help:"Filter by modification time"                                                      group:"Filter"`
+	Created          []string `help:"Filter by creation time"                                                          group:"Filter"`
+	Downloaded       []string `help:"Filter by download time"                                                          group:"Filter"`
+	DurationFromSize string   `help:"Constrain media to duration of videos which match any size constraints"           group:"Filter"`
+	Watched          *bool    `help:"Filter by watched status (true/false)"                                            group:"Filter"`
+	Unfinished       bool     `help:"Has playhead but not finished"                                                    group:"Filter"`
+	Partial          string   `help:"Filter by partial playback status"                                      short:"P" group:"Filter"`
+	PlayCountMin     *int     `help:"Minimum play count"                                                               group:"Filter"`
+	PlayCountMax     *int     `help:"Maximum play count"                                                               group:"Filter"`
+	Completed        bool     `help:"Show only completed items"                                                        group:"Filter"`
+	InProgress       bool     `help:"Show only items in progress"                                                      group:"Filter"`
+	WithCaptions     bool     `help:"Show only items with captions"                                                    group:"Filter"`
+	FlexibleSearch   bool     `help:"Flexible search (fuzzy)"                                                          group:"Filter"`
+	Exact            bool     `help:"Exact match for search"                                                           group:"Filter"`
+	Where            []string `help:"SQL where clause(s)"                                                    short:"w" group:"Filter"`
+	Exists           bool     `help:"Filter out non-existent files"                                                    group:"Filter"`
+	FetchSiblings    string   `help:"Fetch siblings of matched files (each, all, if-audiobook)"              short:"o" group:"Filter"`
+	FetchSiblingsMax int      `help:"Maximum number of siblings to fetch"                                              group:"Filter"`
 }
 
 type MediaFilterFlags struct {
-	Category        []string `help:"Filter by category"                         group:"MediaFilter"`
-	Genre           string   `help:"Filter by genre"                            group:"MediaFilter"`
-	Language        []string `help:"Filter by language"                         group:"MediaFilter"`
-	Ext             []string `help:"Filter by extensions (e.g., .mp4,.mkv)"     group:"MediaFilter" short:"e"`
-	VideoOnly       bool     `help:"Only video files"                           group:"MediaFilter"`
-	AudioOnly       bool     `help:"Only audio files"                           group:"MediaFilter"`
-	ImageOnly       bool     `help:"Only image files"                           group:"MediaFilter"`
-	TextOnly        bool     `help:"Only text/ebook files"                      group:"MediaFilter"`
-	Portrait        bool     `help:"Only portrait orientation files"            group:"MediaFilter"`
-	ScanSubtitles   bool     `help:"Scan for external subtitles during import"  group:"MediaFilter"`
-	OnlineMediaOnly bool     `help:"Exclude local media"                        group:"MediaFilter"`
-	LocalMediaOnly  bool     `help:"Exclude online media"                       group:"MediaFilter"`
-	ProbeImages     bool     `help:"Run ffprobe on image files (default: skip)" group:"MediaFilter"`
+	Category        []string `help:"Filter by category"                                   group:"MediaFilter"`
+	Genre           string   `help:"Filter by genre"                                      group:"MediaFilter"`
+	Language        []string `help:"Filter by language"                                   group:"MediaFilter"`
+	Ext             []string `help:"Filter by extensions (e.g., .mp4,.mkv)"     short:"e" group:"MediaFilter"`
+	VideoOnly       bool     `help:"Only video files"                                     group:"MediaFilter"`
+	AudioOnly       bool     `help:"Only audio files"                                     group:"MediaFilter"`
+	ImageOnly       bool     `help:"Only image files"                                     group:"MediaFilter"`
+	TextOnly        bool     `help:"Only text/ebook files"                                group:"MediaFilter"`
+	Portrait        bool     `help:"Only portrait orientation files"                      group:"MediaFilter"`
+	ScanSubtitles   bool     `help:"Scan for external subtitles during import"            group:"MediaFilter"`
+	OnlineMediaOnly bool     `help:"Exclude local media"                                  group:"MediaFilter"`
+	LocalMediaOnly  bool     `help:"Exclude online media"                                 group:"MediaFilter"`
+	ProbeImages     bool     `help:"Run ffprobe on image files (default: skip)"           group:"MediaFilter"`
 }
 
 // CaptionFilterFlags are the media filters that caption search can evaluate.
@@ -106,11 +106,11 @@ type SortFlags struct {
 	//   "default"  - xklb order for media, DU order for folders
 	//   "path"     - literal path order
 	//   other      - a single field or a comma-separated multi-field config
-	SortBy  string `help:"Sort by field (default, path, or a column)"                                 default:"default" short:"u" group:"Sort"`
-	Reverse bool   `help:"Reverse sort order"                                                                           short:"V" group:"Sort"`
-	NatSort bool   `help:"Use natural sorting"                                                                          short:"n" group:"Sort"`
-	Random  bool   `help:"Random order"                                                                                 short:"r" group:"Sort"`
-	ReRank  string `help:"Add key/value pairs re-rank sorting by multiple attributes (COLUMN=WEIGHT)"                   short:"k" group:"Sort" alias:"rerank"`
+	SortBy  string `help:"Sort by field (default, path, or a column)"                                 default:"default"                short:"u" group:"Sort"`
+	Reverse bool   `help:"Reverse sort order"                                                                                          short:"V" group:"Sort"`
+	NatSort bool   `help:"Use natural sorting"                                                                                         short:"n" group:"Sort"`
+	Random  bool   `help:"Random order"                                                                                                short:"r" group:"Sort"`
+	ReRank  string `help:"Add key/value pairs re-rank sorting by multiple attributes (COLUMN=WEIGHT)"                   alias:"rerank" short:"k" group:"Sort"`
 
 	// RandomSeed makes a random order stable across paginated requests. The web
 	// client generates and sends this value while the user has Random selected.
@@ -167,41 +167,41 @@ type AddFilterFlags struct {
 }
 
 type AggregateFlags struct {
-	BigDirs           bool     `help:"Aggregate by parent directory"                           short:"B" group:"Aggregate"`
-	FileCounts        string   `help:"Filter by number of files in directory (e.g., >5, 10%1)"           group:"Aggregate"`
-	GroupByExtensions bool     `help:"Group by file extensions"                                          group:"Aggregate"`
-	GroupBySize       bool     `help:"Group by size buckets"                                             group:"Aggregate"`
-	GroupByParent     bool     `help:"Group media by parent directory with counts and totals"            group:"Aggregate"`
-	Depth             int      `help:"Aggregate at specific directory depth"                   short:"D" group:"Aggregate"`
-	MinDepth          int      `help:"Minimum depth for aggregation"                                     group:"Aggregate" default:"0"`
-	MaxDepth          int      `help:"Maximum depth for aggregation"                                     group:"Aggregate"`
-	Parents           bool     `help:"Include parent directories in aggregation"                         group:"Aggregate"`
-	FoldersOnly       bool     `help:"Only show folders"                                                 group:"Aggregate"`
-	FilesOnly         bool     `help:"Only show files"                                                   group:"Aggregate"`
-	FolderSizes       []string `help:"Filter folders by total size"                                      group:"Aggregate"`
+	BigDirs           bool     `help:"Aggregate by parent directory"                                       short:"B" group:"Aggregate"`
+	FileCounts        string   `help:"Filter by number of files in directory (e.g., >5, 10%1)"                       group:"Aggregate"`
+	GroupByExtensions bool     `help:"Group by file extensions"                                                      group:"Aggregate"`
+	GroupBySize       bool     `help:"Group by size buckets"                                                         group:"Aggregate"`
+	GroupByParent     bool     `help:"Group media by parent directory with counts and totals"                        group:"Aggregate"`
+	Depth             int      `help:"Aggregate at specific directory depth"                               short:"D" group:"Aggregate"`
+	MinDepth          int      `help:"Minimum depth for aggregation"                           default:"0"           group:"Aggregate"`
+	MaxDepth          int      `help:"Maximum depth for aggregation"                                                 group:"Aggregate"`
+	Parents           bool     `help:"Include parent directories in aggregation"                                     group:"Aggregate"`
+	FoldersOnly       bool     `help:"Only show folders"                                                             group:"Aggregate"`
+	FilesOnly         bool     `help:"Only show files"                                                               group:"Aggregate"`
+	FolderSizes       []string `help:"Filter folders by total size"                                                  group:"Aggregate"`
 }
 
 type TextFlags struct {
-	RegexSort  bool     `help:"Sort by splitting lines and sorting words" alias:"rs" group:"Text"`
-	Regexs     []string `help:"Regex patterns for line splitting"         alias:"re" group:"Text"`
-	WordSorts  []string `help:"Word sorting strategies"                              group:"Text"`
-	LineSorts  []string `help:"Line sorting strategies"                              group:"Text"`
-	Preprocess bool     `help:"Remove junk common to filenames and URLs"             group:"Text" default:"true"`
-	StopWords  []string `help:"List of words to ignore"                              group:"Text"`
-	Duplicates *bool    `help:"Filter for duplicate words (true/false)"              group:"Text"`
-	UniqueOnly *bool    `help:"Filter for unique words (true/false)"                 group:"Text"`
+	RegexSort  bool     `help:"Sort by splitting lines and sorting words"                alias:"rs" group:"Text"`
+	Regexs     []string `help:"Regex patterns for line splitting"                        alias:"re" group:"Text"`
+	WordSorts  []string `help:"Word sorting strategies"                                             group:"Text"`
+	LineSorts  []string `help:"Line sorting strategies"                                             group:"Text"`
+	Preprocess bool     `help:"Remove junk common to filenames and URLs"  default:"true"            group:"Text"`
+	StopWords  []string `help:"List of words to ignore"                                             group:"Text"`
+	Duplicates *bool    `help:"Filter for duplicate words (true/false)"                             group:"Text"`
+	UniqueOnly *bool    `help:"Filter for unique words (true/false)"                                group:"Text"`
 }
 
 // TextProcessingFlags are the text-processor options exposed by regex-sort.
 // RegexSort itself is omitted because that command always regex-sorts.
 type TextProcessingFlags struct {
-	Regexs     []string `help:"Regex patterns for line splitting"        alias:"re" group:"Text"`
-	WordSorts  []string `help:"Word sorting strategies"                             group:"Text"`
-	LineSorts  []string `help:"Line sorting strategies"                             group:"Text"`
-	Preprocess bool     `help:"Remove junk common to filenames and URLs"            group:"Text" default:"true"`
-	StopWords  []string `help:"List of words to ignore"                             group:"Text"`
-	Duplicates *bool    `help:"Filter for duplicate words (true/false)"             group:"Text"`
-	UniqueOnly *bool    `help:"Filter for unique words (true/false)"                group:"Text"`
+	Regexs     []string `help:"Regex patterns for line splitting"                       alias:"re" group:"Text"`
+	WordSorts  []string `help:"Word sorting strategies"                                            group:"Text"`
+	LineSorts  []string `help:"Line sorting strategies"                                            group:"Text"`
+	Preprocess bool     `help:"Remove junk common to filenames and URLs" default:"true"            group:"Text"`
+	StopWords  []string `help:"List of words to ignore"                                            group:"Text"`
+	Duplicates *bool    `help:"Filter for duplicate words (true/false)"                            group:"Text"`
+	UniqueOnly *bool    `help:"Filter for unique words (true/false)"                               group:"Text"`
 }
 
 // DuplicateFilterFlags are the corpus filters used by cluster-sort.
@@ -211,98 +211,98 @@ type DuplicateFilterFlags struct {
 }
 
 type SimilarityFlags struct {
-	Similar         bool    `help:"Find similar files or folders"          group:"Similarity"`
-	SizesDelta      float64 `help:"Size difference threshold (%)"          group:"Similarity" default:"10.0"`
-	CountsDelta     float64 `help:"File count difference threshold (%)"    group:"Similarity" default:"3.0"`
-	DurationsDelta  float64 `help:"Duration difference threshold (%)"      group:"Similarity" default:"5.0"`
-	FilterNames     bool    `help:"Cluster by name similarity"             group:"Similarity"`
-	FilterSizes     bool    `help:"Cluster by size similarity"             group:"Similarity"`
-	FilterCounts    bool    `help:"Cluster by count similarity"            group:"Similarity"`
-	FilterDurations bool    `help:"Cluster by duration similarity"         group:"Similarity"`
-	TotalSizes      bool    `help:"Compare total sizes (folders only)"     group:"Similarity"`
-	TotalDurations  bool    `help:"Compare total durations (folders only)" group:"Similarity"`
-	NameFullPath    bool    `help:"Match folder names using full paths"    group:"Similarity"`
-	OnlyDuplicates  bool    `help:"Only show duplicate items"              group:"Similarity"`
-	OnlyOriginals   bool    `help:"Only show original items"               group:"Similarity"`
+	Similar         bool    `help:"Find similar files or folders"                         group:"Similarity"`
+	SizesDelta      float64 `help:"Size difference threshold (%)"          default:"10.0" group:"Similarity"`
+	CountsDelta     float64 `help:"File count difference threshold (%)"    default:"3.0"  group:"Similarity"`
+	DurationsDelta  float64 `help:"Duration difference threshold (%)"      default:"5.0"  group:"Similarity"`
+	FilterNames     bool    `help:"Cluster by name similarity"                            group:"Similarity"`
+	FilterSizes     bool    `help:"Cluster by size similarity"                            group:"Similarity"`
+	FilterCounts    bool    `help:"Cluster by count similarity"                           group:"Similarity"`
+	FilterDurations bool    `help:"Cluster by duration similarity"                        group:"Similarity"`
+	TotalSizes      bool    `help:"Compare total sizes (folders only)"                    group:"Similarity"`
+	TotalDurations  bool    `help:"Compare total durations (folders only)"                group:"Similarity"`
+	NameFullPath    bool    `help:"Match folder names using full paths"                   group:"Similarity"`
+	OnlyDuplicates  bool    `help:"Only show duplicate items"                             group:"Similarity"`
+	OnlyOriginals   bool    `help:"Only show original items"                              group:"Similarity"`
 }
 
 type DedupeFlags struct {
-	Audio              bool    `help:"Group by title + artist + album"                                     group:"Dedupe"`
-	ExtractorID        bool    `help:"Group by webpath (extractor ID)"                                     group:"Dedupe" alias:"id"`
-	TitleOnly          bool    `help:"Group by title"                                                      group:"Dedupe"`
-	DurationOnly       bool    `help:"Group by duration"                                                   group:"Dedupe"`
-	Filesystem         bool    `help:"Group by size, then sample hash, then sha256"                        group:"Dedupe" alias:"fs"`
-	CompareDirs        bool    `help:"Require matching parent directories before grouping"                 group:"Dedupe"`
-	Basename           bool    `help:"Match by basename similarity"                                        group:"Dedupe"`
-	Dirname            bool    `help:"Match by dirname similarity"                                         group:"Dedupe"`
-	MinSimilarityRatio float64 `help:"Filter out matches with less than this ratio (0.7-0.9)"              group:"Dedupe"            default:"0.8"`
-	DedupeCmd          string  `help:"Command to run for deduplication (rmlint-style: cmd duplicate keep)" group:"Dedupe"`
+	Audio              bool    `help:"Group by title + artist + album"                                                              group:"Dedupe"`
+	ExtractorID        bool    `help:"Group by webpath (extractor ID)"                                                   alias:"id" group:"Dedupe"`
+	TitleOnly          bool    `help:"Group by title"                                                                               group:"Dedupe"`
+	DurationOnly       bool    `help:"Group by duration"                                                                            group:"Dedupe"`
+	Filesystem         bool    `help:"Group by size, then sample hash, then sha256"                                      alias:"fs" group:"Dedupe"`
+	CompareDirs        bool    `help:"Require matching parent directories before grouping"                                          group:"Dedupe"`
+	Basename           bool    `help:"Match by basename similarity"                                                                 group:"Dedupe"`
+	Dirname            bool    `help:"Match by dirname similarity"                                                                  group:"Dedupe"`
+	MinSimilarityRatio float64 `help:"Filter out matches with less than this ratio (0.7-0.9)"              default:"0.8"            group:"Dedupe"`
+	DedupeCmd          string  `help:"Command to run for deduplication (rmlint-style: cmd duplicate keep)"                          group:"Dedupe"`
 }
 
 type FTSFlags struct {
-	FTS      bool   `help:"Use FTS5 full-text search"                           group:"FTS"`
-	FTSTable string `help:"FTS table name"                                      group:"FTS" default:"media_fts"`
-	NoFTS    bool   `help:"Disable full-text search, use substring search only" group:"FTS"`
-	Related  int    `help:"Find media related to the first result"              group:"FTS"                     short:"R"`
+	FTS      bool   `help:"Use FTS5 full-text search"                                                         group:"FTS"`
+	FTSTable string `help:"FTS table name"                                      default:"media_fts"           group:"FTS"`
+	NoFTS    bool   `help:"Disable full-text search, use substring search only"                               group:"FTS"`
+	Related  int    `help:"Find media related to the first result"                                  short:"R" group:"FTS"`
 }
 
 type PlaybackFlags struct {
-	PlayInOrder           string   `help:"Play media in order"                                      default:"natural_ps" short:"O" group:"Playback"`
-	NoPlayInOrder         bool     `help:"Don't play media in order"                                                               group:"Playback"`
-	Loop                  bool     `help:"Loop playback"                                                                           group:"Playback"`
-	Mute                  bool     `help:"Start playback muted"                                                          short:"M" group:"Playback"`
-	OverridePlayer        string   `help:"Override default player (e.g. --player 'vlc')"                                           group:"Playback"`
-	Start                 string   `help:"Start playback at specific time/percentage"                                              group:"Playback"`
-	End                   string   `help:"Stop playback at specific time/percentage"                                               group:"Playback"`
-	Volume                int      `help:"Set initial volume (0-100)"                                                              group:"Playback"`
-	Fullscreen            bool     `help:"Start in fullscreen"                                                                     group:"Playback"`
-	NoSubtitles           bool     `help:"Disable subtitles"                                                                       group:"Playback"`
-	SubtitleMix           float64  `help:"Probability to play no-subtitle content"                  default:"0.35"                 group:"Playback"`
-	InterdimensionalCable int      `help:"Duration to play (in seconds) while changing the channel"                      short:"4" group:"Playback" alias:"4dtv"`
-	Speed                 float64  `help:"Playback speed"                                           default:"1.0"                  group:"Playback"`
-	SavePlayhead          bool     `help:"Save playback position on quit"                           default:"true"                 group:"Playback"`
-	MpvSocket             string   `help:"Mpv socket path"                                                                         group:"Playback"`
-	WatchLaterDir         string   `help:"Mpv watch_later directory"                                                               group:"Playback"`
-	PlayerArgsSub         []string `help:"Player arguments for videos with subtitles"                                              group:"Playback"`
-	PlayerArgsNoSub       []string `help:"Player arguments for videos without subtitles"                                           group:"Playback"`
-	Cast                  bool     `help:"Cast to chromecast groups"                                                               group:"Playback"`
-	CastDevice            string   `help:"Chromecast device name"                                                                  group:"Playback" alias:"cast-to"`
-	CastWithLocal         bool     `help:"Play music locally at the same time as chromecast"                                       group:"Playback"`
+	PlayInOrder           string   `help:"Play media in order"                                      default:"natural_ps"                 short:"O" group:"Playback"`
+	NoPlayInOrder         bool     `help:"Don't play media in order"                                                                               group:"Playback"`
+	Loop                  bool     `help:"Loop playback"                                                                                           group:"Playback"`
+	Mute                  bool     `help:"Start playback muted"                                                                          short:"M" group:"Playback"`
+	OverridePlayer        string   `help:"Override default player (e.g. --player 'vlc')"                                                           group:"Playback"`
+	Start                 string   `help:"Start playback at specific time/percentage"                                                              group:"Playback"`
+	End                   string   `help:"Stop playback at specific time/percentage"                                                               group:"Playback"`
+	Volume                int      `help:"Set initial volume (0-100)"                                                                              group:"Playback"`
+	Fullscreen            bool     `help:"Start in fullscreen"                                                                                     group:"Playback"`
+	NoSubtitles           bool     `help:"Disable subtitles"                                                                                       group:"Playback"`
+	SubtitleMix           float64  `help:"Probability to play no-subtitle content"                  default:"0.35"                                 group:"Playback"`
+	InterdimensionalCable int      `help:"Duration to play (in seconds) while changing the channel"                      alias:"4dtv"    short:"4" group:"Playback"`
+	Speed                 float64  `help:"Playback speed"                                           default:"1.0"                                  group:"Playback"`
+	SavePlayhead          bool     `help:"Save playback position on quit"                           default:"true"                                 group:"Playback"`
+	MpvSocket             string   `help:"Mpv socket path"                                                                                         group:"Playback"`
+	WatchLaterDir         string   `help:"Mpv watch_later directory"                                                                               group:"Playback"`
+	PlayerArgsSub         []string `help:"Player arguments for videos with subtitles"                                                              group:"Playback"`
+	PlayerArgsNoSub       []string `help:"Player arguments for videos without subtitles"                                                           group:"Playback"`
+	Cast                  bool     `help:"Cast to chromecast groups"                                                                               group:"Playback"`
+	CastDevice            string   `help:"Chromecast device name"                                                        alias:"cast-to"           group:"Playback"`
+	CastWithLocal         bool     `help:"Play music locally at the same time as chromecast"                                                       group:"Playback"`
 }
 
 type MpvActionFlags struct {
-	Cmd0        string `help:"Command to run if mpv exits with code 0"    group:"MpvAction"`
-	Cmd1        string `help:"Command to run if mpv exits with code 1"    group:"MpvAction"`
-	Cmd2        string `help:"Command to run if mpv exits with code 2"    group:"MpvAction"`
-	Cmd3        string `help:"Command to run if mpv exits with code 3"    group:"MpvAction"`
-	Cmd4        string `help:"Command to run if mpv exits with code 4"    group:"MpvAction"`
-	Cmd5        string `help:"Command to run if mpv exits with code 5"    group:"MpvAction"`
-	Cmd6        string `help:"Command to run if mpv exits with code 6"    group:"MpvAction"`
-	Cmd7        string `help:"Command to run if mpv exits with code 7"    group:"MpvAction"`
-	Cmd8        string `help:"Command to run if mpv exits with code 8"    group:"MpvAction"`
-	Cmd9        string `help:"Command to run if mpv exits with code 9"    group:"MpvAction"`
-	Cmd10       string `help:"Command to run if mpv exits with code 10"   group:"MpvAction"`
-	Cmd11       string `help:"Command to run if mpv exits with code 11"   group:"MpvAction"`
-	Cmd12       string `help:"Command to run if mpv exits with code 12"   group:"MpvAction"`
-	Cmd13       string `help:"Command to run if mpv exits with code 13"   group:"MpvAction"`
-	Cmd14       string `help:"Command to run if mpv exits with code 14"   group:"MpvAction"`
-	Cmd15       string `help:"Command to run if mpv exits with code 15"   group:"MpvAction"`
-	Cmd20       string `help:"Command to run if mpv exits with code 20"   group:"MpvAction"`
-	Cmd127      string `help:"Command to run if mpv exits with code 127"  group:"MpvAction"`
-	Interactive bool   `help:"Interactive decision making after playback" group:"MpvAction" short:"I"`
+	Cmd0        string `help:"Command to run if mpv exits with code 0"              group:"MpvAction"`
+	Cmd1        string `help:"Command to run if mpv exits with code 1"              group:"MpvAction"`
+	Cmd2        string `help:"Command to run if mpv exits with code 2"              group:"MpvAction"`
+	Cmd3        string `help:"Command to run if mpv exits with code 3"              group:"MpvAction"`
+	Cmd4        string `help:"Command to run if mpv exits with code 4"              group:"MpvAction"`
+	Cmd5        string `help:"Command to run if mpv exits with code 5"              group:"MpvAction"`
+	Cmd6        string `help:"Command to run if mpv exits with code 6"              group:"MpvAction"`
+	Cmd7        string `help:"Command to run if mpv exits with code 7"              group:"MpvAction"`
+	Cmd8        string `help:"Command to run if mpv exits with code 8"              group:"MpvAction"`
+	Cmd9        string `help:"Command to run if mpv exits with code 9"              group:"MpvAction"`
+	Cmd10       string `help:"Command to run if mpv exits with code 10"             group:"MpvAction"`
+	Cmd11       string `help:"Command to run if mpv exits with code 11"             group:"MpvAction"`
+	Cmd12       string `help:"Command to run if mpv exits with code 12"             group:"MpvAction"`
+	Cmd13       string `help:"Command to run if mpv exits with code 13"             group:"MpvAction"`
+	Cmd14       string `help:"Command to run if mpv exits with code 14"             group:"MpvAction"`
+	Cmd15       string `help:"Command to run if mpv exits with code 15"             group:"MpvAction"`
+	Cmd20       string `help:"Command to run if mpv exits with code 20"             group:"MpvAction"`
+	Cmd127      string `help:"Command to run if mpv exits with code 127"            group:"MpvAction"`
+	Interactive bool   `help:"Interactive decision making after playback" short:"I" group:"MpvAction"`
 }
 
 type PostActionFlags struct {
-	Trash        bool   `help:"Trash files after action"                            group:"PostAction"`
-	PostAction   string `help:"Post-action: none, delete, mark-deleted, move, copy" group:"PostAction"`
-	DeleteFiles  bool   `help:"Delete files after action"                           group:"PostAction"`
-	DeleteRows   bool   `help:"Delete rows from database"                           group:"PostAction"`
-	MarkDeleted  bool   `help:"Mark as deleted in database"                         group:"PostAction"`
-	MoveTo       string `help:"Move files to directory"                             group:"PostAction"`
-	CopyTo       string `help:"Copy files to directory"                             group:"PostAction"`
-	ActionLimit  int    `help:"Stop after N files"                                  group:"PostAction"`
-	ActionSize   string `help:"Stop after N bytes (e.g., 10GB)"                     group:"PostAction"`
-	TrackHistory bool   `help:"Track playback history"                              group:"PostAction" default:"true"`
+	Trash        bool   `help:"Trash files after action"                                           group:"PostAction"`
+	PostAction   string `help:"Post-action: none, delete, mark-deleted, move, copy"                group:"PostAction"`
+	DeleteFiles  bool   `help:"Delete files after action"                                          group:"PostAction"`
+	DeleteRows   bool   `help:"Delete rows from database"                                          group:"PostAction"`
+	MarkDeleted  bool   `help:"Mark as deleted in database"                                        group:"PostAction"`
+	MoveTo       string `help:"Move files to directory"                                            group:"PostAction"`
+	CopyTo       string `help:"Copy files to directory"                                            group:"PostAction"`
+	ActionLimit  int    `help:"Stop after N files"                                                 group:"PostAction"`
+	ActionSize   string `help:"Stop after N bytes (e.g., 10GB)"                                    group:"PostAction"`
+	TrackHistory bool   `help:"Track playback history"                              default:"true" group:"PostAction"`
 }
 
 type HashingFlags struct {
@@ -312,16 +312,16 @@ type HashingFlags struct {
 }
 
 type MergeFlags struct {
-	OnlyTables        []string `help:"Comma separated specific table(s)"                short:"t" group:"Merge"`
-	PrimaryKeys       []string `help:"Comma separated primary keys"                               group:"Merge"`
-	BusinessKeys      []string `help:"Comma separated business keys"                              group:"Merge"`
-	Upsert            bool     `help:"Upsert rows on conflict"                                    group:"Merge"`
-	Ignore            bool     `help:"Ignore rows on conflict (only-new-rows)"                    group:"Merge"`
-	OnlyNewRows       bool     `                                                                                kong:"-"` // Derived from Ignore
-	OnlyTargetColumns bool     `help:"Only copy columns that exist in target"                     group:"Merge"`
-	SkipColumns       []string `help:"Columns to skip during merge"                               group:"Merge"`
-	WhereMedia        []string `help:"SQL where clause(s) applied to the media table"   short:"w" group:"Merge"          name:"where"`
-	WhereTable        []string `help:"Per-table WHERE clause TABLE=CLAUSE (repeatable)"           group:"Merge"`
+	OnlyTables        []string `help:"Comma separated specific table(s)"                short:"t"              group:"Merge"`
+	PrimaryKeys       []string `help:"Comma separated primary keys"                                            group:"Merge"`
+	BusinessKeys      []string `help:"Comma separated business keys"                                           group:"Merge"`
+	Upsert            bool     `help:"Upsert rows on conflict"                                                 group:"Merge"`
+	Ignore            bool     `help:"Ignore rows on conflict (only-new-rows)"                                 group:"Merge"`
+	OnlyNewRows       bool     `                                                                                             kong:"-"` // Derived from Ignore
+	OnlyTargetColumns bool     `help:"Only copy columns that exist in target"                                  group:"Merge"`
+	SkipColumns       []string `help:"Columns to skip during merge"                                            group:"Merge"`
+	WhereMedia        []string `help:"SQL where clause(s) applied to the media table"   short:"w" name:"where" group:"Merge"`
+	WhereTable        []string `help:"Per-table WHERE clause TABLE=CLAUSE (repeatable)"                        group:"Merge"`
 
 	whereByTable map[string]string
 }
@@ -367,9 +367,9 @@ type GlobalFlags struct {
 
 // ControlFlags are a subset of flags for simple control commands
 type ControlFlags struct {
-	MpvSocket  string `help:"Mpv socket path"                                     group:"Playback"`
-	CastDevice string `help:"Chromecast device name"                              group:"Playback" alias:"cast-to"`
-	Verbose    int    `help:"Enable verbose logging (-v for info, -vv for debug)"                                  short:"v" env:"DISCO_VERBOSE" type:"counter"`
+	MpvSocket  string `help:"Mpv socket path"                                                                                   group:"Playback"`
+	CastDevice string `help:"Chromecast device name"                              alias:"cast-to"                               group:"Playback"`
+	Verbose    int    `help:"Enable verbose logging (-v for info, -vv for debug)"                 short:"v" env:"DISCO_VERBOSE"                  type:"counter"`
 }
 
 func (c *CoreFlags) AfterApply() error {

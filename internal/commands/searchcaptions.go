@@ -23,12 +23,12 @@ type SearchCaptionsCmd struct {
 	models.CaptionFilterFlags `embed:""`
 	models.PlaybackFlags      `embed:""`
 
-	Database string   `help:"SQLite database file"                    required:"true" arg:"" type:"existingfile"`
-	Search   []string `help:"Search terms"                            required:"true" arg:""`
+	Database string   `help:"SQLite database file"                    required:"true"                         arg:"" type:"existingfile"`
+	Search   []string `help:"Search terms"                            required:"true"                         arg:""`
 	Open     bool     `help:"Open results in media player"`
-	Overlap  int      `help:"Overlap in seconds for merging captions"                                            default:"8"`
-	Limit    int      `help:"Limit results"                                                                      default:"100" short:"L"`
-	All      bool     `help:"Return all results (no limit)"                                                                    short:"a"`
+	Overlap  int      `help:"Overlap in seconds for merging captions"                 default:"8"`
+	Limit    int      `help:"Limit results"                                           default:"100" short:"L"`
+	All      bool     `help:"Return all results (no limit)"                                         short:"a"`
 	Offset   int      `help:"Skip N merged captions"`
 }
 

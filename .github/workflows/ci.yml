@@ -78,9 +78,9 @@ jobs:
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             # Windows often has issues with parallel tests and file locking on SQLite DBs
             gotestsum --format github-actions -- ./... -tags "${BUILD_TAGS}" -parallel 1
-            make all
+            make verify
           else
-            make all
+            make verify
           fi
 
       - name: Run race detector

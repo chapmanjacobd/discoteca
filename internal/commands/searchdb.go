@@ -16,11 +16,11 @@ import (
 type SearchDBCmd struct {
 	models.CoreFlags `embed:""`
 
-	Search  []string `help:"Search terms (space-separated for AND)" group:"Filter"`
-	Include []string `help:"Include rows matching pattern"          group:"Filter" short:"s"`
-	Exclude []string `help:"Exclude rows matching pattern"          group:"Filter" short:"E"`
-	Exact   bool     `help:"Exact match for search"                 group:"Filter"`
-	Where   []string `help:"SQL where clause(s)"                    group:"Filter" short:"w"`
+	Search  []string `help:"Search terms (space-separated for AND)"           group:"Filter"`
+	Include []string `help:"Include rows matching pattern"          short:"s" group:"Filter"`
+	Exclude []string `help:"Exclude rows matching pattern"          short:"E" group:"Filter"`
+	Exact   bool     `help:"Exact match for search"                           group:"Filter"`
+	Where   []string `help:"SQL where clause(s)"                    short:"w" group:"Filter"`
 
 	Limit  int  `help:"Limit printed rows (does not affect destructive actions)" default:"100" short:"L" group:"Display"`
 	All    bool `help:"Print all rows (no limit)"                                              short:"a" group:"Display"`
@@ -30,9 +30,9 @@ type SearchDBCmd struct {
 	DeleteRows  bool `help:"Delete matching rows"          group:"PostAction"`
 	MarkDeleted bool `help:"Mark matching rows as deleted" group:"PostAction"`
 
-	Database string   `help:"SQLite database file"                  required:"true" arg:"" type:"existingfile"`
-	Table    string   `help:"Table name (fuzzy matching supported)" required:"true" arg:""`
-	Terms    []string `help:"Search terms"                                          arg:""                     name:"terms"`
+	Database string   `help:"SQLite database file"                  required:"true"              arg:"" type:"existingfile"`
+	Table    string   `help:"Table name (fuzzy matching supported)" required:"true"              arg:""`
+	Terms    []string `help:"Search terms"                                          name:"terms" arg:""`
 
 	// AllRows explicitly opts a destructive action into affecting the whole
 	// table when no predicate was supplied.

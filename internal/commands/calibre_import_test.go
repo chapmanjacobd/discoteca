@@ -928,6 +928,7 @@ func assertCatalogExtendedDetails(t *testing.T, details models.MetadataDetails, 
 		details.Publication.PubDate != "2020-01-02T03:04:05+00:00" ||
 		details.Publication.Added != "2021-02-03 04:05:06+00:00" ||
 		details.Publication.UUID != "test-uuid" {
+
 		t.Errorf("publication = %#v", details.Publication)
 	}
 	if details.SourceLibrary != libraryDir {
@@ -1008,6 +1009,7 @@ func TestCalibreImportMissingMetadataValues(t *testing.T) {
 		details.Publisher != "" || len(details.Tags) != 0 || details.Language != "" ||
 		details.Rating != nil || details.Description != "" || len(details.Identifiers) != 0 ||
 		details.Publication != nil {
+
 		t.Errorf("expected missing values to stay empty, got %#v", details)
 	}
 	if len(details.Formats) != 1 || details.Formats[0].Format != "EPUB" {
@@ -1115,6 +1117,7 @@ func TestCalibreImportRefreshUpdatesMetadataDetails(t *testing.T) {
 	if details.Identifiers["doi"] != "10.1000/updated" || details.Description != "Updated description" ||
 		details.Publication == nil || details.Publication.UUID != "updated-uuid" ||
 		details.Publication.PubDate != "2024-06-07T08:09:10+00:00" {
+
 		t.Errorf("metadata details were not refreshed: %#v", details)
 	}
 

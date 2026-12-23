@@ -1,4 +1,4 @@
-.PHONY: build build-fts5 test test-race cover webtest webcover e2e clean fmt lint install all readme dev ubuntu-deps go-deps web-install webbuild e2e-install e2e-init e2e-cli e2e-web release-build release-checksums release-linux-matrix cross-deps benchmark benchstat profiles screenshots deadcode deps-update go-deps-update web-deps-update e2e-deps-update
+.PHONY: build build-fts5 test test-race cover webtest webcover e2e clean fmt fmt-no-fix lint lint-no-fix verify install all readme dev ubuntu-deps go-deps web-install webbuild e2e-install e2e-init e2e-cli e2e-web release-build release-checksums release-linux-matrix cross-deps benchmark benchstat profiles screenshots deadcode deps-update go-deps-update web-deps-update e2e-deps-update
 
 BINARY_NAME=disco
 BUILD_TAGS=fts5
@@ -11,6 +11,8 @@ else
 endif
 
 all: clean webbuild fmt lint build test webtest readme deadcode
+
+verify: clean webbuild fmt-no-fix lint-no-fix build test webtest readme deadcode
 
 ubuntu-deps:
 	sudo apt-get update && sudo apt-get install -y --no-install-recommends -o APT::Install-Suggests=0 \
@@ -106,6 +108,10 @@ webcover:
 fmt:
 	golangci-lint fmt
 	go fix -tags "$(BUILD_TAGS)" ./...
+
+fmt-no-fix:
+	golangci-lint fmt --diff
+	go fix -tags "$(BUILD_TAGS)" -diff ./...
 
 lint:
 	golangci-lint run --build-tags "$(BUILD_TAGS)" --fix ./...

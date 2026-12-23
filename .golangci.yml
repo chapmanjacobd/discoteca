@@ -43,6 +43,8 @@ formatters:
       # Target maximum line length.
       # Default: 100
       max-len: 120
+      # Keep struct tags as ordered and aligned by tagalign.
+      reformat-tags: false
 
 linters:
   enable:
@@ -410,7 +412,8 @@ linters:
 
     whitespace:
       multi-if: true
-      multi-func: true
+      # gofumpt removes blank lines after multi-line function signatures.
+      multi-func: false
 
   exclusions:
     # Log a warning if an exclusion rule is unused.

@@ -30,16 +30,16 @@ import (
 type CalibreImportCmd struct {
 	models.CoreFlags `embed:""`
 
-	Database string `help:"SQLite database file to import into"                                required:"true" arg:""`
-	Library  string `help:"Calibre library directory or metadata.db"                                                  type:"path"`
-	WebDir   string `help:"Calibre-Web directory containing app.db (reads config_calibre_dir)"                        type:"path" name:"calibre-web-dir"`
+	Database string `help:"SQLite database file to import into"                                required:"true"                        arg:""`
+	Library  string `help:"Calibre library directory or metadata.db"                                                                         type:"path"`
+	WebDir   string `help:"Calibre-Web directory containing app.db (reads config_calibre_dir)"                 name:"calibre-web-dir"        type:"path"`
 
-	FormatPriority []string `help:"Preferred formats in order for --one-format (default: epub,azw3,mobi,...)"                     name:"format-priority"`
+	FormatPriority []string `help:"Preferred formats in order for --one-format (default: epub,azw3,mobi,...)"                                    name:"format-priority"`
 	OneFormat      bool     `help:"Import only the highest-priority format for each book (default imports all available formats)"`
 	IncludeMissing bool     `help:"Import formats recorded in Calibre even when the file is missing on disk"`
-	Prune          bool     `help:"Mark removed Calibre media as deleted (disable with --no-prune)"                               name:"prune"           default:"true"`
-	NoPrune        bool     `help:"Do not mark media missing from the Calibre catalog as deleted"                                 name:"no-prune"`
-	ProbeMedia     bool     `help:"Run ffprobe on video and audio files (disable with --probe-media=false)"                       name:"probe-media"     default:"true"`
+	Prune          bool     `help:"Mark removed Calibre media as deleted (disable with --no-prune)"                               default:"true" name:"prune"`
+	NoPrune        bool     `help:"Do not mark media missing from the Calibre catalog as deleted"                                                name:"no-prune"`
+	ProbeMedia     bool     `help:"Run ffprobe on video and audio files (disable with --probe-media=false)"                       default:"true" name:"probe-media"`
 }
 
 // defaultCalibreFormatPriority is the order used when --one-format is set and

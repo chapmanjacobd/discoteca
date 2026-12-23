@@ -178,6 +178,7 @@ func assertCatalogExtendedResponse(t *testing.T, got models.MetadataDetails) {
 	}
 	if got.Publication == nil || got.Publication.PubDate != "2020-01-02" ||
 		got.Publication.Added != "2021-02-03" || got.Publication.UUID != "test-uuid" {
+
 		t.Errorf("publication = %#v", got.Publication)
 	}
 	if len(got.Formats) != 2 || got.Formats[0].Format != "EPUB" || got.Formats[1].Format != "PDF" {
