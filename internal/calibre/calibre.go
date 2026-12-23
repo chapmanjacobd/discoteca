@@ -48,7 +48,15 @@ type Book struct {
 	Publisher      string
 	// Rating is Calibre's 0-10 rating. Zero means unrated.
 	Rating float64
-	Files  []File
+	// Identifiers holds Calibre identifier types (isbn, doi, amazon, ...)
+	// mapped to their values.
+	Identifiers map[string]string
+	// Publication metadata from the Calibre books table. Values are kept as
+	// stored by Calibre so imports preserve the source representation.
+	PubDate   string
+	Timestamp string
+	UUID      string
+	Files     []File
 }
 
 // File is one book format on disk.
@@ -130,6 +138,12 @@ func (l *Library) Books(ctx context.Context) ([]Book, error) {
 		return nil, err
 	}
 	if err := l.loadTags(ctx, books, byID); err != nil {
+		return nil, err
+	}
+	if err := l.loadPublication(ctx, books, byID); err != nil {
+		return nil, err
+	}
+	if err := l.loadIdentifiers(ctx, books, byID); err != nil {
 		return nil, err
 	}
 	if err := l.loadFiles(ctx, books, byID); err != nil {
@@ -264,6 +278,138 @@ func (l *Library) loadBookNames(
 		return fmt.Errorf("failed to read Calibre link names: %w", err)
 	}
 	return nil
+}
+
+func (l *Library) loadPublication(ctx context.Context, books []Book, byID map[int64]int) error {
+	columns, err := l.tableColumns(ctx, "books")
+	if err != nil {
+		return fmt.Errorf("failed to inspect Calibre books columns: %w", err)
+	}
+	hasPubDate := columns["pubdate"]
+	hasTimestamp := columns["timestamp"]
+	hasUUID := columns["uuid"]
+	if !hasPubDate && !hasTimestamp && !hasUUID {
+		return nil
+	}
+
+	expr := func(column string, present bool) string {
+		if present {
+			return "COALESCE(CAST(" + column + " AS TEXT), '')"
+		}
+		return "''"
+	}
+	query := fmt.Sprintf(
+		"SELECT id, %s, %s, %s FROM books ORDER BY id",
+		expr("pubdate", hasPubDate),
+		expr("timestamp", hasTimestamp),
+		expr("uuid", hasUUID),
+	)
+	rows, err := l.conn.QueryContext(ctx, query)
+	if err != nil {
+		return fmt.Errorf("failed to query Calibre publication metadata: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var bookID int64
+		var pubDate, timestamp, uuid string
+		if err := rows.Scan(&bookID, &pubDate, &timestamp, &uuid); err != nil {
+			return fmt.Errorf("failed to scan Calibre publication metadata: %w", err)
+		}
+		idx, ok := byID[bookID]
+		if !ok {
+			continue
+		}
+		books[idx].PubDate = strings.TrimSpace(pubDate)
+		books[idx].Timestamp = strings.TrimSpace(timestamp)
+		books[idx].UUID = strings.TrimSpace(uuid)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to read Calibre publication metadata: %w", err)
+	}
+	return nil
+}
+
+func (l *Library) loadIdentifiers(ctx context.Context, books []Book, byID map[int64]int) error {
+	exists, err := l.tableExists(ctx, "identifiers")
+	if err != nil {
+		return fmt.Errorf("failed to inspect Calibre identifiers table: %w", err)
+	}
+	if !exists {
+		return nil
+	}
+
+	const query = `SELECT book, type, val FROM identifiers ORDER BY book, type, val`
+	rows, err := l.conn.QueryContext(ctx, query)
+	if err != nil {
+		return fmt.Errorf("failed to query Calibre identifiers: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var bookID int64
+		var kind, value sql.NullString
+		if err := rows.Scan(&bookID, &kind, &value); err != nil {
+			return fmt.Errorf("failed to scan Calibre identifier: %w", err)
+		}
+		idx, ok := byID[bookID]
+		if !ok || !kind.Valid || !value.Valid {
+			continue
+		}
+		key := strings.TrimSpace(kind.String)
+		val := strings.TrimSpace(value.String)
+		if key == "" || val == "" {
+			continue
+		}
+		if books[idx].Identifiers == nil {
+			books[idx].Identifiers = make(map[string]string)
+		}
+		if existing, ok := books[idx].Identifiers[key]; ok && existing != val {
+			books[idx].Identifiers[key] = existing + ", " + val
+		} else {
+			books[idx].Identifiers[key] = val
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to read Calibre identifiers: %w", err)
+	}
+	return nil
+}
+
+func (l *Library) tableExists(ctx context.Context, table string) (bool, error) {
+	var count int
+	if err := l.conn.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`,
+		table,
+	).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func (l *Library) tableColumns(ctx context.Context, table string) (map[string]bool, error) {
+	rows, err := l.conn.QueryContext(ctx, "PRAGMA table_info("+table+")")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	columns := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, columnType string
+		var notNull, pk int
+		var defaultValue sql.NullString
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &pk); err != nil {
+			return nil, err
+		}
+		columns[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return columns, nil
 }
 
 func (l *Library) loadFiles(ctx context.Context, books []Book, byID map[int64]int) error {
