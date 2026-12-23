@@ -3,8 +3,10 @@ package commands
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -163,6 +165,9 @@ func (c *CalibreImportCmd) applyRefresh(ctx context.Context, root string, books 
 			return fmt.Errorf("failed to import Calibre media: %w", err)
 		}
 	}
+	if err = replaceCalibreMetadata(ctx, sqlDB, root, result.metadata); err != nil {
+		return fmt.Errorf("failed to cache Calibre metadata details: %w", err)
+	}
 
 	if !c.NoPrune {
 		stats.removed, err = pruneCalibreMedia(ctx, queries, root, result.importedPaths)
@@ -205,9 +210,16 @@ type calibreMediaOptions struct {
 
 type calibreBuildResult struct {
 	items             []db.UpsertMediaParams
+	metadata          []calibreMetadataRecord
 	importedPaths     map[string]bool
 	skipped           int
 	unavailableFields map[string]int
+}
+
+type calibreMetadataRecord struct {
+	mediaPath string
+	bookID    int64
+	details   models.MetadataDetails
 }
 
 type calibreRefreshStats struct {
@@ -247,18 +259,18 @@ func formatUnavailableFields(fields map[string]int) string {
 	return strings.Join(parts, ",")
 }
 
+type calibreCandidate struct {
+	file     calibre.File
+	size     int64
+	modified int64
+}
+
 func buildCalibreMedia(
 	ctx context.Context,
 	books []calibre.Book,
 	opts calibreMediaOptions,
 ) calibreBuildResult {
-	priority := make(map[string]int, len(opts.formatPriority))
-	for i, format := range opts.formatPriority {
-		if _, exists := priority[format]; !exists {
-			priority[format] = i
-		}
-	}
-
+	priority := calibreFormatPriorityMap(opts.formatPriority)
 	now := time.Now().Unix()
 	seen := make(map[string]bool)
 	importedPaths := make(map[string]bool)
@@ -268,71 +280,32 @@ func buildCalibreMedia(
 		totalFiles += len(book.Files)
 	}
 	items := make([]db.UpsertMediaParams, 0, totalFiles)
+	metadata := make([]calibreMetadataRecord, 0, totalFiles)
 	skipped := 0
-
-	type candidate struct {
-		file     calibre.File
-		size     int64
-		modified int64
-	}
 
 	for _, book := range books {
 		recordUnavailableCalibreFields(unavailableFields, book)
+		candidates, bookSkipped := calibreBookCandidates(book, opts, now)
+		skipped += bookSkipped
+		candidates = rankCalibreCandidates(candidates, priority, opts.oneFormat)
 
-		candidates := make([]candidate, 0, len(book.Files))
-		for _, file := range book.Files {
-			info, statErr := os.Stat(file.Path)
-			if statErr != nil && !opts.includeMissing {
-				skipped++
-				logging.Log.Info(
-					"Skipping Calibre file unavailable on disk",
-					"path",
-					file.Path,
-					"library",
-					opts.libraryDir,
-				)
-				continue
-			}
-
-			entry := candidate{file: file, size: file.Size, modified: now}
-			if statErr == nil {
-				entry.size = info.Size()
-				entry.modified = info.ModTime().Unix()
-			}
-			candidates = append(candidates, entry)
-		}
-
-		slices.SortStableFunc(candidates, func(a, b candidate) int {
-			return calibreFormatRank(a.file.Format, priority) - calibreFormatRank(b.file.Format, priority)
-		})
-
-		if opts.oneFormat && len(candidates) > 1 {
-			candidates = candidates[:1]
-		}
-
+		baseDetails := calibreMetadataDetails(book, opts.libraryDir, now)
 		for _, entry := range candidates {
 			if seen[entry.file.Path] {
 				continue
 			}
-
 			seen[entry.file.Path] = true
 			importedPaths[entry.file.Path] = true
-			items = append(items, db.UpsertMediaParams{
-				Path:           entry.file.Path,
-				PathTokenized:  utils.ToNullString(textutil.PathToTokenized(entry.file.Path)),
-				Title:          utils.ToNullString(book.Title),
-				Size:           utils.ToNullInt64(entry.size),
-				TimeCreated:    utils.ToNullInt64(entry.modified),
-				TimeModified:   utils.ToNullInt64(entry.modified),
-				MediaType:      utils.ToNullString(calibreMediaType(entry.file.Format)),
-				Artist:         utils.ToNullString(calibreArtists(book.Authors)),
-				Categories:     utils.ToNullString(calibreCategories(book.Tags)),
-				Description:    utils.ToNullString(calibreDescription(book)),
-				Language:       utils.ToNullString(book.Language),
-				TimeDownloaded: utils.ToNullInt64(now),
-				Score:          calibreScore(book.Rating),
-				SourceLibrary:  utils.ToNullString(opts.libraryDir),
+
+			details := baseDetails
+			details.Path = entry.file.Path
+			details.Format = entry.file.Format
+			metadata = append(metadata, calibreMetadataRecord{
+				mediaPath: entry.file.Path,
+				bookID:    book.ID,
+				details:   details,
 			})
+			items = append(items, calibreUpsertMediaParams(book, entry, opts.libraryDir, now))
 		}
 	}
 
@@ -342,10 +315,172 @@ func buildCalibreMedia(
 
 	return calibreBuildResult{
 		items:             items,
+		metadata:          metadata,
 		importedPaths:     importedPaths,
 		skipped:           skipped,
 		unavailableFields: unavailableFields,
 	}
+}
+
+func calibreFormatPriorityMap(formatPriority []string) map[string]int {
+	priority := make(map[string]int, len(formatPriority))
+	for i, format := range formatPriority {
+		if _, exists := priority[format]; !exists {
+			priority[format] = i
+		}
+	}
+	return priority
+}
+
+func calibreBookCandidates(
+	book calibre.Book,
+	opts calibreMediaOptions,
+	now int64,
+) ([]calibreCandidate, int) {
+	candidates := make([]calibreCandidate, 0, len(book.Files))
+	skipped := 0
+	for _, file := range book.Files {
+		info, statErr := os.Stat(file.Path)
+		if statErr != nil && !opts.includeMissing {
+			skipped++
+			logging.Log.Info(
+				"Skipping Calibre file unavailable on disk",
+				"path",
+				file.Path,
+				"library",
+				opts.libraryDir,
+			)
+			continue
+		}
+
+		entry := calibreCandidate{file: file, size: file.Size, modified: now}
+		if statErr == nil {
+			entry.size = info.Size()
+			entry.modified = info.ModTime().Unix()
+		}
+		candidates = append(candidates, entry)
+	}
+	return candidates, skipped
+}
+
+func rankCalibreCandidates(
+	candidates []calibreCandidate,
+	priority map[string]int,
+	oneFormat bool,
+) []calibreCandidate {
+	slices.SortStableFunc(candidates, func(a, b calibreCandidate) int {
+		return calibreFormatRank(a.file.Format, priority) - calibreFormatRank(b.file.Format, priority)
+	})
+	if oneFormat && len(candidates) > 1 {
+		return candidates[:1]
+	}
+	return candidates
+}
+
+func calibreUpsertMediaParams(
+	book calibre.Book,
+	entry calibreCandidate,
+	libraryDir string,
+	now int64,
+) db.UpsertMediaParams {
+	return db.UpsertMediaParams{
+		Path:           entry.file.Path,
+		PathTokenized:  utils.ToNullString(textutil.PathToTokenized(entry.file.Path)),
+		Title:          utils.ToNullString(book.Title),
+		Size:           utils.ToNullInt64(entry.size),
+		TimeCreated:    utils.ToNullInt64(entry.modified),
+		TimeModified:   utils.ToNullInt64(entry.modified),
+		MediaType:      utils.ToNullString(calibreMediaType(entry.file.Format)),
+		Artist:         utils.ToNullString(calibreArtists(book.Authors)),
+		Categories:     utils.ToNullString(calibreCategories(book.Tags)),
+		Description:    utils.ToNullString(calibreDescription(book)),
+		Language:       utils.ToNullString(book.Language),
+		TimeDownloaded: utils.ToNullInt64(now),
+		Score:          calibreScore(book.Rating),
+		SourceLibrary:  utils.ToNullString(libraryDir),
+	}
+}
+
+func calibreMetadataDetails(book calibre.Book, libraryDir string, now int64) models.MetadataDetails {
+	details := models.MetadataDetails{
+		ReadOnly:      true,
+		Title:         strings.TrimSpace(book.Title),
+		Authors:       slices.Clone(book.Authors),
+		Series:        strings.TrimSpace(book.Series),
+		Publisher:     strings.TrimSpace(book.Publisher),
+		Tags:          slices.Clone(book.Tags),
+		Language:      strings.TrimSpace(book.Language),
+		Description:   book.Description,
+		SourceLibrary: libraryDir,
+		CalibreBookID: book.ID,
+		UpdatedAt:     now,
+	}
+	if book.HasSeriesIndex {
+		index := book.SeriesIndex
+		details.SeriesIndex = &index
+	}
+	if book.Rating > 0 {
+		rating := book.Rating
+		details.Rating = &rating
+	}
+	if len(book.Identifiers) > 0 {
+		identifiers := make(map[string]string, len(book.Identifiers))
+		maps.Copy(identifiers, book.Identifiers)
+		details.Identifiers = identifiers
+	}
+	if book.PubDate != "" || book.Timestamp != "" || book.UUID != "" {
+		details.Publication = &models.PublicationMetadata{
+			PubDate: book.PubDate,
+			Added:   book.Timestamp,
+			UUID:    book.UUID,
+		}
+	}
+	if len(book.Files) > 0 {
+		formats := make([]models.FormatDetails, 0, len(book.Files))
+		for _, file := range book.Files {
+			size := file.Size
+			formats = append(formats, models.FormatDetails{
+				Format: file.Format,
+				Path:   file.Path,
+				Size:   &size,
+			})
+		}
+		details.Formats = formats
+	}
+	return details
+}
+
+func replaceCalibreMetadata(
+	ctx context.Context,
+	sqlDB *sql.DB,
+	sourceLibrary string,
+	records []calibreMetadataRecord,
+) error {
+	items := make([]db.UpsertCalibreMetadataParams, 0, len(records))
+	for _, record := range records {
+		payload, err := json.Marshal(record.details)
+		if err != nil {
+			return fmt.Errorf("failed to encode metadata for %s: %w", record.mediaPath, err)
+		}
+		items = append(items, db.UpsertCalibreMetadataParams{
+			MediaPath:     record.mediaPath,
+			SourceLibrary: sourceLibrary,
+			CalibreBookID: record.bookID,
+			Details:       string(payload),
+			UpdatedAt:     record.details.UpdatedAt,
+		})
+	}
+
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := db.New(tx).ReplaceCalibreMetadata(ctx, sourceLibrary, items); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func recordUnavailableCalibreFields(fields map[string]int, book calibre.Book) {

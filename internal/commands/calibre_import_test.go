@@ -1,16 +1,20 @@
 package commands_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/chapmanjacobd/discoteca/internal/commands"
+	"github.com/chapmanjacobd/discoteca/internal/models"
 )
 
 func createImportLibrary(t *testing.T, presentFormats, catalogFormats []string) string {
@@ -39,7 +43,10 @@ func createImportLibraryAt(t *testing.T, libraryDir string, presentFormats, cata
 	defer sqlDB.Close()
 
 	schema := `
-		CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, path TEXT, series_index REAL);
+		CREATE TABLE books (
+			id INTEGER PRIMARY KEY, title TEXT, path TEXT, series_index REAL,
+			timestamp TEXT, pubdate TEXT, uuid TEXT
+		);
 		CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT);
 		CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER, author INTEGER);
 		CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT);
@@ -54,12 +61,14 @@ func createImportLibraryAt(t *testing.T, libraryDir string, presentFormats, cata
 		CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER, publisher INTEGER);
 		CREATE TABLE ratings (id INTEGER PRIMARY KEY, rating INTEGER);
 		CREATE TABLE books_ratings_link (id INTEGER PRIMARY KEY, book INTEGER, rating INTEGER);
+		CREATE TABLE identifiers (id INTEGER PRIMARY KEY, book INTEGER, type TEXT, val TEXT);
 	`
 	if _, err := sqlDB.Exec(schema); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlDB.Exec(`
-		INSERT INTO books (id, title, path, series_index) VALUES (1, 'Test Book', 'Alice/Test Book (1)', 2);
+		INSERT INTO books (id, title, path, series_index, timestamp, pubdate, uuid) VALUES
+			(1, 'Test Book', 'Alice/Test Book (1)', 2, '2021-02-03 04:05:06+00:00', '2020-01-02T03:04:05+00:00', 'test-uuid');
 		INSERT INTO authors (id, name) VALUES (1, 'Alice');
 		INSERT INTO books_authors_link (id, book, author) VALUES (1, 1, 1);
 		INSERT INTO series (id, name) VALUES (1, 'The Series');
@@ -73,6 +82,9 @@ func createImportLibraryAt(t *testing.T, libraryDir string, presentFormats, cata
 		INSERT INTO books_publishers_link (id, book, publisher) VALUES (1, 1, 1);
 		INSERT INTO ratings (id, rating) VALUES (1, 8);
 		INSERT INTO books_ratings_link (id, book, rating) VALUES (1, 1, 1);
+		INSERT INTO identifiers (id, book, type, val) VALUES
+			(1, 1, 'isbn', '9780000000001'),
+			(2, 1, 'doi', '10.1000/test');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -830,5 +842,311 @@ func TestCalibreImportRefreshMultipleDatabases(t *testing.T) {
 	}
 	if secondDeleted != 0 {
 		t.Error("refreshing one database must not modify another configured database")
+	}
+}
+
+func TestCalibreImportCachesMetadataDetails(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	sqlDB := openMediaDB(t, dbPath)
+	var count int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM calibre_metadata WHERE source_library = ?`, libraryDir).
+		Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("calibre_metadata rows = %d, want 2", count)
+	}
+
+	epubPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.epub")
+	var (
+		bookID int64
+		raw    string
+	)
+	if err := sqlDB.QueryRow(
+		`SELECT calibre_book_id, details FROM calibre_metadata WHERE media_path = ?`,
+		epubPath,
+	).Scan(&bookID, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if bookID != 1 {
+		t.Errorf("calibre_book_id = %d, want 1", bookID)
+	}
+
+	var details models.MetadataDetails
+	if err := json.Unmarshal([]byte(raw), &details); err != nil {
+		t.Fatal(err)
+	}
+	assertCatalogMetadataDetails(t, details, epubPath, libraryDir)
+}
+
+func assertCatalogMetadataDetails(
+	t *testing.T,
+	details models.MetadataDetails,
+	epubPath string,
+	libraryDir string,
+) {
+	t.Helper()
+	if !details.ReadOnly {
+		t.Error("metadata details must be read-only")
+	}
+	if details.Title != "Test Book" || details.Format != "EPUB" || details.Path != epubPath {
+		t.Errorf("title=%q format=%q path=%q", details.Title, details.Format, details.Path)
+	}
+	if !slices.Equal(details.Authors, []string{"Alice"}) {
+		t.Errorf("authors = %#v", details.Authors)
+	}
+	if details.Series != "The Series" || details.SeriesIndex == nil || *details.SeriesIndex != 2 {
+		t.Errorf("series=%q index=%v", details.Series, details.SeriesIndex)
+	}
+	if details.Publisher != "Example Press" || details.Language != "eng" {
+		t.Errorf("publisher=%q language=%q", details.Publisher, details.Language)
+	}
+	if !slices.Equal(details.Tags, []string{"Adventure", "Fantasy"}) {
+		t.Errorf("tags = %#v", details.Tags)
+	}
+	if details.Rating == nil || *details.Rating != 8 {
+		t.Errorf("rating = %v, want 8", details.Rating)
+	}
+	if details.Description != "Hello world" {
+		t.Errorf("description = %q", details.Description)
+	}
+	assertCatalogExtendedDetails(t, details, libraryDir)
+}
+
+func assertCatalogExtendedDetails(t *testing.T, details models.MetadataDetails, libraryDir string) {
+	t.Helper()
+	if details.Identifiers["isbn"] != "9780000000001" || details.Identifiers["doi"] != "10.1000/test" {
+		t.Errorf("identifiers = %#v", details.Identifiers)
+	}
+	if details.Publication == nil ||
+		details.Publication.PubDate != "2020-01-02T03:04:05+00:00" ||
+		details.Publication.Added != "2021-02-03 04:05:06+00:00" ||
+		details.Publication.UUID != "test-uuid" {
+		t.Errorf("publication = %#v", details.Publication)
+	}
+	if details.SourceLibrary != libraryDir {
+		t.Errorf("source_library = %q, want %q", details.SourceLibrary, libraryDir)
+	}
+	if len(details.Formats) != 2 || details.Formats[0].Format != "EPUB" || details.Formats[1].Format != "PDF" {
+		t.Fatalf("formats = %#v", details.Formats)
+	}
+	if details.Formats[0].Size == nil || *details.Formats[0].Size != 100 {
+		t.Errorf("EPUB size = %v", details.Formats[0].Size)
+	}
+	if details.Formats[1].Size == nil || *details.Formats[1].Size != 101 {
+		t.Errorf("PDF size = %v", details.Formats[1].Size)
+	}
+}
+
+func createMinimalImportLibrary(t *testing.T) string {
+	t.Helper()
+	libraryDir := t.TempDir()
+	bookDir := filepath.Join(libraryDir, "Only", "Bare (1)")
+	if err := os.MkdirAll(bookDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bookDir, "Bare - Only.epub"), []byte("dummy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	sqlDB, err := sql.Open("sqlite3", filepath.Join(libraryDir, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	if _, err = sqlDB.Exec(`
+		CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT, path TEXT, series_index REAL);
+		CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE books_authors_link (id INTEGER PRIMARY KEY, book INTEGER, author INTEGER);
+		CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE books_series_link (id INTEGER PRIMARY KEY, book INTEGER, series INTEGER);
+		CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE books_tags_link (id INTEGER PRIMARY KEY, book INTEGER, tag INTEGER);
+		CREATE TABLE comments (id INTEGER PRIMARY KEY, book INTEGER, text TEXT);
+		CREATE TABLE data (id INTEGER PRIMARY KEY, book INTEGER, format TEXT, uncompressed_size INTEGER, name TEXT);
+		CREATE TABLE languages (id INTEGER PRIMARY KEY, lang_code TEXT);
+		CREATE TABLE books_languages_link (id INTEGER PRIMARY KEY, book INTEGER, lang_code INTEGER, item_order INTEGER);
+		CREATE TABLE publishers (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE books_publishers_link (id INTEGER PRIMARY KEY, book INTEGER, publisher INTEGER);
+		CREATE TABLE ratings (id INTEGER PRIMARY KEY, rating INTEGER);
+		CREATE TABLE books_ratings_link (id INTEGER PRIMARY KEY, book INTEGER, rating INTEGER);
+		INSERT INTO books (id, title, path) VALUES (1, 'Bare', 'Only/Bare (1)');
+		INSERT INTO data (id, book, format, uncompressed_size, name) VALUES (1, 1, 'EPUB', 5, 'Bare - Only');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	return libraryDir
+}
+
+func TestCalibreImportMissingMetadataValues(t *testing.T) {
+	libraryDir := createMinimalImportLibrary(t)
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	var raw string
+	if err := openMediaDB(t, dbPath).
+		QueryRow(`SELECT details FROM calibre_metadata LIMIT 1`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var details models.MetadataDetails
+	if err := json.Unmarshal([]byte(raw), &details); err != nil {
+		t.Fatal(err)
+	}
+	if details.Title != "Bare" || details.Format != "EPUB" || !details.ReadOnly {
+		t.Errorf("details = %#v", details)
+	}
+	if len(details.Authors) != 0 || details.Series != "" || details.SeriesIndex != nil ||
+		details.Publisher != "" || len(details.Tags) != 0 || details.Language != "" ||
+		details.Rating != nil || details.Description != "" || len(details.Identifiers) != 0 ||
+		details.Publication != nil {
+		t.Errorf("expected missing values to stay empty, got %#v", details)
+	}
+	if len(details.Formats) != 1 || details.Formats[0].Format != "EPUB" {
+		t.Errorf("formats = %#v", details.Formats)
+	}
+}
+
+func TestCalibreImportDoesNotWriteToSourceLibrary(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub"}, []string{"EPUB"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+	catalogPath := filepath.Join(libraryDir, "metadata.db")
+
+	before, err := os.ReadFile(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	infoBefore, err := os.Stat(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entriesBefore, err := os.ReadDir(libraryDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	namesBefore := make([]string, 0, len(entriesBefore))
+	for _, entry := range entriesBefore {
+		namesBefore = append(namesBefore, entry.Name())
+	}
+	if runtime.GOOS != "windows" {
+		if err = os.Chmod(catalogPath, 0o444); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(catalogPath, 0o644) })
+	}
+
+	if err = runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := os.ReadFile(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	infoAfter, err := os.Stat(catalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("Calibre import must not modify the source metadata.db")
+	}
+	if !infoBefore.ModTime().Equal(infoAfter.ModTime()) {
+		t.Errorf("metadata.db modification time changed from %v to %v", infoBefore.ModTime(), infoAfter.ModTime())
+	}
+	entriesAfter, err := os.ReadDir(libraryDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	namesAfter := make([]string, 0, len(entriesAfter))
+	for _, entry := range entriesAfter {
+		namesAfter = append(namesAfter, entry.Name())
+	}
+	if !slices.Equal(namesBefore, namesAfter) {
+		t.Errorf("source library entries changed from %v to %v", namesBefore, namesAfter)
+	}
+}
+
+func TestCalibreImportRefreshUpdatesMetadataDetails(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+	cmd := &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}
+	if err := runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+
+	metadataDB, err := sql.Open("sqlite3", filepath.Join(libraryDir, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = metadataDB.Exec(`
+		UPDATE identifiers SET val = '10.1000/updated' WHERE type = 'doi';
+		UPDATE books SET pubdate = '2024-06-07T08:09:10+00:00', uuid = 'updated-uuid' WHERE id = 1;
+		UPDATE comments SET text = '<p>Updated description</p>' WHERE book = 1;
+	`); err != nil {
+		metadataDB.Close()
+		t.Fatal(err)
+	}
+	metadataDB.Close()
+
+	if err = runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+	epubPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.epub")
+	var raw string
+	sqlDB := openMediaDB(t, dbPath)
+	if err = sqlDB.QueryRow(
+		`SELECT details FROM calibre_metadata WHERE media_path = ?`,
+		epubPath,
+	).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var details models.MetadataDetails
+	if err = json.Unmarshal([]byte(raw), &details); err != nil {
+		t.Fatal(err)
+	}
+	if details.Identifiers["doi"] != "10.1000/updated" || details.Description != "Updated description" ||
+		details.Publication == nil || details.Publication.UUID != "updated-uuid" ||
+		details.Publication.PubDate != "2024-06-07T08:09:10+00:00" {
+		t.Errorf("metadata details were not refreshed: %#v", details)
+	}
+
+	pdfPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.pdf")
+	if err = os.Remove(pdfPath); err != nil {
+		t.Fatal(err)
+	}
+	metadataDB, err = sql.Open("sqlite3", filepath.Join(libraryDir, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = metadataDB.Exec(`DELETE FROM data WHERE format = 'PDF'`); err != nil {
+		metadataDB.Close()
+		t.Fatal(err)
+	}
+	metadataDB.Close()
+	if err = runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM calibre_metadata WHERE source_library = ?`, libraryDir).
+		Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Errorf("calibre_metadata rows after removing a format = %d, want 1", count)
+	}
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM calibre_metadata WHERE media_path = ?`, pdfPath).
+		Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Error("removed format should not remain in metadata cache")
 	}
 }

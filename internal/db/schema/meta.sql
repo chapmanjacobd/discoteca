@@ -50,3 +50,15 @@ CREATE TABLE IF NOT EXISTS _maintenance_meta (
 -- Initialize maintenance tracking keys
 INSERT OR IGNORE INTO _maintenance_meta (key, value, last_updated) VALUES ('folder_stats_last_refresh', '0', 0);
 INSERT OR IGNORE INTO _maintenance_meta (key, value, last_updated) VALUES ('fts_last_rebuild', '0', 0);
+
+-- Read-only cache of on-demand catalog metadata (for example Calibre fields).
+-- The source catalog remains authoritative; imports replace these rows.
+CREATE TABLE IF NOT EXISTS calibre_metadata (
+    media_path TEXT PRIMARY KEY,
+    source_library TEXT NOT NULL,
+    calibre_book_id INTEGER NOT NULL,
+    details TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS idx_calibre_metadata_library ON calibre_metadata(source_library);
