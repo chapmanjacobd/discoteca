@@ -15,7 +15,11 @@ import (
 
 func createImportLibrary(t *testing.T, presentFormats, catalogFormats []string) string {
 	t.Helper()
-	libraryDir := t.TempDir()
+	return createImportLibraryAt(t, t.TempDir(), presentFormats, catalogFormats)
+}
+
+func createImportLibraryAt(t *testing.T, libraryDir string, presentFormats, catalogFormats []string) string {
+	t.Helper()
 
 	bookDir := filepath.Join(libraryDir, "Alice", "Test Book (1)")
 	if err := os.MkdirAll(bookDir, 0o755); err != nil {
@@ -482,5 +486,349 @@ func TestCalibreImportSimulateDoesNotCreateDatabase(t *testing.T) {
 	}
 	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 		t.Errorf("simulate should not create %s", dbPath)
+	}
+}
+
+func TestCalibreImportDefaultImportsAllAvailableFormats(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	var active int
+	if err := openMediaDB(t, dbPath).
+		QueryRow(`SELECT COUNT(*) FROM media WHERE time_deleted = 0`).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 2 {
+		t.Errorf("active media = %d, want 2", active)
+	}
+}
+
+func mediaDownloadTimes(t *testing.T, sqlDB *sql.DB) map[string]int64 {
+	t.Helper()
+	rows, err := sqlDB.Query(`SELECT path, time_downloaded FROM media ORDER BY path`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+
+	times := make(map[string]int64)
+	for rows.Next() {
+		var path string
+		var downloaded int64
+		if scanErr := rows.Scan(&path, &downloaded); scanErr != nil {
+			t.Fatal(scanErr)
+		}
+		times[path] = downloaded
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return times
+}
+
+func TestCalibreImportRefreshIsIdempotent(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+	cmd := &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}
+
+	if err := runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+
+	sqlDB := openMediaDB(t, dbPath)
+	before := mediaDownloadTimes(t, sqlDB)
+
+	if err := runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+
+	after := mediaDownloadTimes(t, sqlDB)
+	if len(after) != len(before) || len(after) != 2 {
+		t.Errorf("media rows after repeat = %d, want %d", len(after), len(before))
+	}
+	for path, downloaded := range before {
+		if after[path] != downloaded {
+			t.Errorf("time_downloaded for %s changed from %d to %d", path, downloaded, after[path])
+		}
+	}
+}
+
+func TestCalibreImportRefreshUpdatesChangedMetadata(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub"}, []string{"EPUB"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	metadataDB, err := sql.Open("sqlite3", filepath.Join(libraryDir, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := metadataDB.Exec(`
+		UPDATE books SET title = 'Changed Title' WHERE id = 1;
+		UPDATE authors SET name = 'Changed Author' WHERE id = 1;
+		UPDATE tags SET name = 'Changed Tag' WHERE id = 1;
+		UPDATE comments SET text = '<p>Changed description</p>' WHERE book = 1;
+		UPDATE languages SET lang_code = 'fra' WHERE id = 1;
+		UPDATE ratings SET rating = 6 WHERE id = 1;
+	`); err != nil {
+		metadataDB.Close()
+		t.Fatal(err)
+	}
+	metadataDB.Close()
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	var title, artist, categories, description, language string
+	var score float64
+	if err := openMediaDB(t, dbPath).QueryRow(`
+		SELECT title, artist, categories, description, language, score
+		FROM media`).Scan(&title, &artist, &categories, &description, &language, &score); err != nil {
+		t.Fatal(err)
+	}
+	if title != "Changed Title" {
+		t.Errorf("title = %q", title)
+	}
+	if artist != "Changed Author" {
+		t.Errorf("artist = %q", artist)
+	}
+	if categories != ";Adventure;Changed Tag;" {
+		t.Errorf("categories = %q", categories)
+	}
+	if description != "Changed description\n\nSeries: The Series #2\n\nPublisher: Example Press" {
+		t.Errorf("description = %q", description)
+	}
+	if language != "fra" || score != 3 {
+		t.Errorf("language=%q score=%v, want fra/3", language, score)
+	}
+}
+
+func TestCalibreImportRefreshAddsFormat(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub"}, []string{"EPUB"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	pdfPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.pdf")
+	if err := os.WriteFile(pdfPath, []byte("dummy pdf"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	metadataDB, err := sql.Open("sqlite3", filepath.Join(libraryDir, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := metadataDB.Exec(`
+		INSERT INTO data (id, book, format, uncompressed_size, name)
+		VALUES (2, 1, 'PDF', 9, 'Test Book - Alice')
+	`); err != nil {
+		metadataDB.Close()
+		t.Fatal(err)
+	}
+	metadataDB.Close()
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	var active int
+	if err := openMediaDB(t, dbPath).
+		QueryRow(`SELECT COUNT(*) FROM media WHERE time_deleted = 0`).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 2 {
+		t.Errorf("active media after adding format = %d, want 2", active)
+	}
+}
+
+func TestCalibreImportRefreshRemovesFormat(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	pdfPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.pdf")
+	if err := os.Remove(pdfPath); err != nil {
+		t.Fatal(err)
+	}
+	metadataDB, err := sql.Open("sqlite3", filepath.Join(libraryDir, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := metadataDB.Exec(`DELETE FROM data WHERE format = 'PDF'`); err != nil {
+		metadataDB.Close()
+		t.Fatal(err)
+	}
+	metadataDB.Close()
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	var deleted int64
+	if err := openMediaDB(t, dbPath).
+		QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, pdfPath).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if deleted == 0 {
+		t.Error("removed format should be marked deleted")
+	}
+
+	var active int
+	if err := openMediaDB(t, dbPath).
+		QueryRow(`SELECT COUNT(*) FROM media WHERE time_deleted = 0`).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 1 {
+		t.Errorf("active media after removing format = %d, want 1", active)
+	}
+}
+
+func TestCalibreImportRefreshMarksMissingFilesDeleted(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub"}, []string{"EPUB"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+	cmd := &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}
+
+	if err := runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+
+	epubPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.epub")
+	if err := os.Remove(epubPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+
+	sqlDB := openMediaDB(t, dbPath)
+	var deleted int64
+	if err := sqlDB.QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, epubPath).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if deleted == 0 {
+		t.Error("missing file should be marked deleted")
+	}
+
+	if err := os.WriteFile(epubPath, []byte("dummy epub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runImport(t, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, epubPath).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 0 {
+		t.Errorf("restored file should be undeleted, time_deleted = %d", deleted)
+	}
+}
+
+func TestCalibreImportRefreshScopesToSourceLibrary(t *testing.T) {
+	firstLibrary := createImportLibrary(t, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	secondLibrary := filepath.Join(firstLibrary, "OtherLibrary")
+	createImportLibraryAt(t, secondLibrary, []string{"epub", "pdf"}, []string{"EPUB", "PDF"})
+	dbPath := filepath.Join(t.TempDir(), "books.db")
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: firstLibrary}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: secondLibrary}); err != nil {
+		t.Fatal(err)
+	}
+
+	firstPDF := filepath.Join(firstLibrary, "Alice", "Test Book (1)", "Test Book - Alice.pdf")
+	secondPDF := filepath.Join(secondLibrary, "Alice", "Test Book (1)", "Test Book - Alice.pdf")
+	if err := os.Remove(firstPDF); err != nil {
+		t.Fatal(err)
+	}
+	metadataDB, err := sql.Open("sqlite3", filepath.Join(firstLibrary, "metadata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := metadataDB.Exec(`DELETE FROM data WHERE format = 'PDF'`); err != nil {
+		metadataDB.Close()
+		t.Fatal(err)
+	}
+	metadataDB.Close()
+
+	if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: firstLibrary}); err != nil {
+		t.Fatal(err)
+	}
+
+	sqlDB := openMediaDB(t, dbPath)
+	var deleted int64
+	if err := sqlDB.QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, firstPDF).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if deleted == 0 {
+		t.Error("removed format in the refreshed library should be marked deleted")
+	}
+	if err := sqlDB.QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, secondPDF).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	if deleted != 0 {
+		t.Error("media from the other Calibre library must not be disturbed")
+	}
+
+	var firstActive, secondActive int
+	if err := sqlDB.QueryRow(
+		`SELECT COUNT(*) FROM media WHERE source_library = ? AND time_deleted = 0`, firstLibrary,
+	).Scan(&firstActive); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.QueryRow(
+		`SELECT COUNT(*) FROM media WHERE source_library = ? AND time_deleted = 0`, secondLibrary,
+	).Scan(&secondActive); err != nil {
+		t.Fatal(err)
+	}
+	if firstActive != 1 || secondActive != 2 {
+		t.Errorf("active media by library = %d/%d, want 1/2", firstActive, secondActive)
+	}
+}
+
+func TestCalibreImportRefreshMultipleDatabases(t *testing.T) {
+	libraryDir := createImportLibrary(t, []string{"epub"}, []string{"EPUB"})
+	firstDB := filepath.Join(t.TempDir(), "first.db")
+	secondDB := filepath.Join(t.TempDir(), "second.db")
+
+	for _, dbPath := range []string{firstDB, secondDB} {
+		if err := runImport(t, &commands.CalibreImportCmd{Database: dbPath, Library: libraryDir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	epubPath := filepath.Join(libraryDir, "Alice", "Test Book (1)", "Test Book - Alice.epub")
+	if err := os.Remove(epubPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := runImport(t, &commands.CalibreImportCmd{Database: firstDB, Library: libraryDir}); err != nil {
+		t.Fatal(err)
+	}
+
+	var firstDeleted, secondDeleted int64
+	if err := openMediaDB(t, firstDB).
+		QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, epubPath).Scan(&firstDeleted); err != nil {
+		t.Fatal(err)
+	}
+	if err := openMediaDB(t, secondDB).
+		QueryRow(`SELECT time_deleted FROM media WHERE path = ?`, epubPath).Scan(&secondDeleted); err != nil {
+		t.Fatal(err)
+	}
+	if firstDeleted == 0 {
+		t.Error("missing file should be deleted in the refreshed database")
+	}
+	if secondDeleted != 0 {
+		t.Error("refreshing one database must not modify another configured database")
 	}
 }

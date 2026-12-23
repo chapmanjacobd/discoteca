@@ -991,6 +991,7 @@ func migrateColumns(ctx context.Context, db dbExecer) error {
 		{"media", "fasthash", "TEXT"},
 		{"media", "sha256", "TEXT"},
 		{"media", "is_deduped", "INTEGER DEFAULT 0"},
+		{"media", "source_library", "TEXT"},
 	}
 
 	for _, c := range cols {
@@ -1165,6 +1166,7 @@ func canonicalMediaColumns(ftsEnabled bool) []string {
 		"fasthash",
 		"sha256",
 		"is_deduped",
+		"source_library",
 	)
 }
 
@@ -1203,6 +1205,7 @@ func mediaColumnDefinitions(ftsEnabled bool) map[string]string {
 		"fasthash":          "TEXT",
 		"sha256":            "TEXT",
 		"is_deduped":        "INTEGER DEFAULT 0",
+		"source_library":    "TEXT",
 	}
 	if !ftsEnabled {
 		delete(definitions, "path_tokenized")

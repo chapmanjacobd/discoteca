@@ -133,6 +133,10 @@ go build -tags "fts5" -o disco ./cmd/disco
 Commands are organized by workflow. Nested paths are canonical; the shorter flat command name remains available as an alias.
 For example, `disco database add` and `disco add` run the same command.
 
+## Calibre library refresh
+
+`disco database import calibre` is a repeatable, read-only refresh workflow. Calibre remains the source of truth: each run imports all available formats and metadata, updates changed rows, and marks media from that library as deleted when files are missing or formats are removed (disable with `--no-prune`). Each imported row retains its source library association, so refreshing one Calibre library does not disturb media from another library or unrelated media. Repeated refreshes are idempotent.
+
 ## Commands
 
 ### Media collection
@@ -293,7 +297,8 @@ Examples:
 
 ```bash
 $ disco database import calibre my_videos.db --library ~/Calibre
-$ disco database import calibre my_videos.db --calibre-web-dir ~/calibre-web --one-format
+$ disco database import calibre my_videos.db --calibre-web-dir ~/calibre-web
+$ disco database import calibre my_videos.db --library ~/Calibre --one-format
 ```
 
 <details><summary>All Options</summary>
@@ -313,15 +318,17 @@ Flags:
   --calibre-web-dir
         Calibre-Web directory containing app.db (reads config_calibre_dir)
   --format-priority
-        Preferred formats in order, comma-separated; used by --one-format (default: epub,azw3,mobi,azw,pdf,...)
+        Preferred formats in order for --one-format (default: epub,azw3,mobi,...)
   --one-format
-        Import only the highest-priority format for each book
+        Import only the highest-priority format for each book (default imports all available formats)
   --include-missing
         Import formats recorded in Calibre even when the file is missing on disk
   --prune
-        Mark media under the library as deleted when no longer in the Calibre catalog
+        Mark removed Calibre media as deleted (disable with --no-prune)
+  --no-prune
+        Do not mark media missing from the Calibre catalog as deleted
   --probe-media
-        Run ffprobe on video and audio files to fill duration and codecs (default: on; disable with --probe-media=false)
+        Run ffprobe on video and audio files (disable with --probe-media=false)
 ```
 
 </details>

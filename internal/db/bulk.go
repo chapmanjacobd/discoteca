@@ -14,7 +14,7 @@ func (q *Queries) BulkUpsertMedia(ctx context.Context, items []UpsertMediaParams
 		return nil
 	}
 
-	const columnsCount = 28
+	const columnsCount = 29
 	maxBatchSize := min(SqliteParamLimit/columnsCount,
 		// Keep it reasonable for memory
 		500)
@@ -41,6 +41,7 @@ func (q *Queries) bulkUpsertMediaBatch(ctx context.Context, batch []UpsertMediaP
 		"media_type", "width", "height", "fps", "video_codecs", "audio_codecs", "subtitle_codecs",
 		"video_count", "audio_count", "subtitle_count", "album", "artist", "genre", "categories",
 		"description", "language", "time_downloaded", "score", "fasthash", "sha256", "is_deduped",
+		"source_library",
 	}
 
 	placeholders := make([]string, len(batch))
@@ -78,6 +79,7 @@ func (q *Queries) bulkUpsertMediaBatch(ctx context.Context, batch []UpsertMediaP
 			item.Fasthash,
 			item.Sha256,
 			item.IsDeduped,
+			item.SourceLibrary,
 		)
 	}
 
@@ -111,6 +113,7 @@ func (q *Queries) bulkUpsertMediaBatch(ctx context.Context, batch []UpsertMediaP
 			fasthash = excluded.fasthash,
 			sha256 = excluded.sha256,
 			is_deduped = excluded.is_deduped,
+			source_library = COALESCE(excluded.source_library, media.source_library),
 			time_deleted = 0
 	`, strings.Join(columns, ", "), strings.Join(placeholders, ", "))
 

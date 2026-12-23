@@ -47,6 +47,7 @@ func RenderReadme(ctx *kong.Context) string {
 	writeBinaries(&sb)
 	writeBuildFromSource(&sb)
 	writeUsage(&sb)
+	writeCalibreRefresh(&sb)
 	writeCommandOverview(&sb, ctx)
 	writeCommandReference(&sb, ctx)
 
@@ -166,6 +167,13 @@ func writeUsage(sb *strings.Builder) {
 	sb.WriteString("For example, `disco database add` and `disco add` run the same command.\n\n")
 }
 
+func writeCalibreRefresh(sb *strings.Builder) {
+	sb.WriteString("## Calibre library refresh\n\n")
+	sb.WriteString(
+		"`disco database import calibre` is a repeatable, read-only refresh workflow. Calibre remains the source of truth: each run imports all available formats and metadata, updates changed rows, and marks media from that library as deleted when files are missing or formats are removed (disable with `--no-prune`). Each imported row retains its source library association, so refreshing one Calibre library does not disturb media from another library or unrelated media. Repeated refreshes are idempotent.\n\n",
+	)
+}
+
 var subcommandExamples = map[string][]string{
 	"add": {
 		"disco database add my_videos.db ~/Videos",
@@ -173,7 +181,8 @@ var subcommandExamples = map[string][]string{
 	},
 	"calibre-import": {
 		"disco database import calibre my_videos.db --library ~/Calibre",
-		"disco database import calibre my_videos.db --calibre-web-dir ~/calibre-web --one-format",
+		"disco database import calibre my_videos.db --calibre-web-dir ~/calibre-web",
+		"disco database import calibre my_videos.db --library ~/Calibre --one-format",
 	},
 	"check": {
 		"disco database check my_videos.db ~/Videos",

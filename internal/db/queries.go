@@ -264,15 +264,16 @@ func (q *Queries) GetMediaByPathExact(ctx context.Context, path string) (Media, 
 
 // GetAllMediaMetadataRow is a row from GetAllMediaMetadata
 type GetAllMediaMetadataRow struct {
-	Path         string
-	Size         sql.NullInt64
-	TimeModified sql.NullInt64
-	TimeDeleted  sql.NullInt64
+	Path          string
+	Size          sql.NullInt64
+	TimeModified  sql.NullInt64
+	TimeDeleted   sql.NullInt64
+	SourceLibrary sql.NullString
 }
 
 // GetAllMediaMetadata retrieves basic metadata for all media
 func (q *Queries) GetAllMediaMetadata(ctx context.Context) ([]GetAllMediaMetadataRow, error) {
-	const query = `SELECT path, size, time_modified, time_deleted FROM media`
+	const query = `SELECT path, size, time_modified, time_deleted, source_library FROM media`
 	rows, err := q.db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
@@ -282,7 +283,37 @@ func (q *Queries) GetAllMediaMetadata(ctx context.Context) ([]GetAllMediaMetadat
 	var items []GetAllMediaMetadataRow
 	for rows.Next() {
 		var i GetAllMediaMetadataRow
-		if err := rows.Scan(&i.Path, &i.Size, &i.TimeModified, &i.TimeDeleted); err != nil {
+		if err := rows.Scan(
+			&i.Path,
+			&i.Size,
+			&i.TimeModified,
+			&i.TimeDeleted,
+			&i.SourceLibrary,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// GetAllMediaIncludingDeleted retrieves all media rows, including soft-deleted
+// rows, ordered by path.
+func (q *Queries) GetAllMediaIncludingDeleted(ctx context.Context) ([]Media, error) {
+	const query = `SELECT ` + mediaColumns + ` FROM media ORDER BY path`
+	rows, err := q.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []Media
+	for rows.Next() {
+		i, err := scanMedia(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -716,11 +747,12 @@ type UpsertMediaParams struct {
 	Fasthash       sql.NullString
 	Sha256         sql.NullString
 	IsDeduped      sql.NullInt64
+	SourceLibrary  sql.NullString
 }
 
 // UpsertMedia inserts or updates a media item
 func (q *Queries) UpsertMedia(ctx context.Context, arg UpsertMediaParams) error {
-	const query = `INSERT INTO media (path, path_tokenized, title, duration, size, time_created, time_modified, media_type, width, height, fps, video_codecs, audio_codecs, subtitle_codecs, video_count, audio_count, subtitle_count, album, artist, genre, categories, description, language, time_downloaded, score, fasthash, sha256, is_deduped) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET path_tokenized = excluded.path_tokenized, title = excluded.title, duration = excluded.duration, size = excluded.size, time_modified = excluded.time_modified, media_type = excluded.media_type, width = excluded.width, height = excluded.height, fps = excluded.fps, video_codecs = excluded.video_codecs, audio_codecs = excluded.audio_codecs, subtitle_codecs = excluded.subtitle_codecs, video_count = excluded.video_count, audio_count = excluded.audio_count, subtitle_count = excluded.subtitle_count, album = excluded.album, artist = excluded.artist, genre = excluded.genre, categories = excluded.categories, description = excluded.description, language = excluded.language, time_downloaded = COALESCE(media.time_downloaded, excluded.time_downloaded), score = excluded.score, fasthash = excluded.fasthash, sha256 = excluded.sha256, is_deduped = excluded.is_deduped, time_deleted = 0`
+	const query = `INSERT INTO media (path, path_tokenized, title, duration, size, time_created, time_modified, media_type, width, height, fps, video_codecs, audio_codecs, subtitle_codecs, video_count, audio_count, subtitle_count, album, artist, genre, categories, description, language, time_downloaded, score, fasthash, sha256, is_deduped, source_library) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET path_tokenized = excluded.path_tokenized, title = excluded.title, duration = excluded.duration, size = excluded.size, time_modified = excluded.time_modified, media_type = excluded.media_type, width = excluded.width, height = excluded.height, fps = excluded.fps, video_codecs = excluded.video_codecs, audio_codecs = excluded.audio_codecs, subtitle_codecs = excluded.subtitle_codecs, video_count = excluded.video_count, audio_count = excluded.audio_count, subtitle_count = excluded.subtitle_count, album = excluded.album, artist = excluded.artist, genre = excluded.genre, categories = excluded.categories, description = excluded.description, language = excluded.language, time_downloaded = COALESCE(media.time_downloaded, excluded.time_downloaded), score = excluded.score, fasthash = excluded.fasthash, sha256 = excluded.sha256, is_deduped = excluded.is_deduped, source_library = COALESCE(excluded.source_library, media.source_library), time_deleted = 0`
 	_, err := q.db.ExecContext(ctx, query,
 		arg.Path,
 		arg.PathTokenized,
@@ -750,6 +782,7 @@ func (q *Queries) UpsertMedia(ctx context.Context, arg UpsertMediaParams) error 
 		arg.Fasthash,
 		arg.Sha256,
 		arg.IsDeduped,
+		arg.SourceLibrary,
 	)
 	return err
 }

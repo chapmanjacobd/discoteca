@@ -42,5 +42,6 @@ CREATE TABLE IF NOT EXISTS media (
     -- Hash and processing status
     fasthash TEXT,         -- Sample hash for quick deduplication
     sha256 TEXT,           -- Full SHA256 hash for exact deduplication
-    is_deduped INTEGER DEFAULT 0  -- Keep candidate processed by dedupe (not the row that was removed)
+    is_deduped INTEGER DEFAULT 0, -- Keep candidate processed by dedupe (not the row that was removed)
+    source_library TEXT    -- Source library root for imported rows (for example, a Calibre library)
 ) STRICT;
