@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -12,6 +14,13 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/reading"
 )
+
+var supportedDocumentExtensions = map[string]bool{
+	".epub": true, ".mobi": true, ".azw": true, ".azw3": true, ".fb2": true,
+	".djvu": true, ".cbz": true, ".cbr": true, ".docx": true, ".odt": true,
+	".rtf": true, ".txt": true, ".md": true, ".markdown": true, ".html": true,
+	".htm": true, ".xhtml": true, ".pdf": true,
+}
 
 // pathWithinBase reports whether p is base itself or a descendant of base.
 func pathWithinBase(base, p string) bool {
@@ -91,45 +100,61 @@ func (c *Server) HandleEpubConvert(w http.ResponseWriter, r *http.Request) {
 
 	fileInfo, err := os.Stat(docPath)
 	if err != nil {
-		folderPath := c.normalizeFolderPath(docPath)
-		if folderPath == "" {
-			logging.Log.Error("EPUB file not found on disk", "path", docPath, "error", err)
-			http.Error(w, "File not found", http.StatusNotFound)
-			return
-		}
-		docPath = folderPath
-		indexHTMLPath := filepath.Join(docPath, "index.html")
-		if _, err2 := os.Stat(indexHTMLPath); err2 != nil {
-			logging.Log.Error("Folder does not contain index.html", "path", docPath, "error", err2)
-			http.Error(w, "Folder does not contain index.html", http.StatusNotFound)
-			return
-		}
-		logging.Log.Info("Serving HTML folder", "path", docPath)
-		c.serveHTMLFolder(w, r, docPath, assetPath)
+		c.serveMissingDocumentPath(w, r, docPath, assetPath)
 		return
 	}
-
 	if fileInfo.IsDir() {
-		indexHTMLPath := filepath.Join(docPath, "index.html")
-		if _, err2 := os.Stat(indexHTMLPath); err2 != nil {
-			logging.Log.Error("Folder does not contain index.html", "path", docPath, "error", err2)
-			http.Error(w, "Folder does not contain index.html", http.StatusNotFound)
-			return
-		}
-		logging.Log.Info("Serving HTML folder", "path", docPath)
-		c.serveHTMLFolder(w, r, docPath, assetPath)
+		c.serveFolderDocument(w, r, docPath, assetPath)
 		return
 	}
+	c.serveDocumentContent(w, r, docPath, assetPath)
+}
 
+func (c *Server) serveMissingDocumentPath(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
+	folderPath := c.normalizeFolderPath(docPath)
+	if folderPath == "" {
+		logging.Log.Error("Document file not found on disk", "path", docPath)
+		http.Error(w, "File not found", http.StatusNotFound)
+		return
+	}
+	c.serveFolderDocument(w, r, folderPath, assetPath)
+}
+
+func (c *Server) serveFolderDocument(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
+	indexHTMLPath := filepath.Join(docPath, "index.html")
+	if _, err := os.Stat(indexHTMLPath); err != nil {
+		logging.Log.Error("Folder does not contain index.html", "path", docPath, "error", err)
+		http.Error(w, "Folder does not contain index.html", http.StatusNotFound)
+		return
+	}
+	logging.Log.Info("Serving HTML folder", "path", docPath)
+	c.serveHTMLFolder(w, r, docPath, assetPath)
+}
+
+func (c *Server) serveDocumentContent(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
 	ext := strings.ToLower(filepath.Ext(docPath))
-	if ext == ".pdf" {
+	if !supportedDocumentExtensions[ext] {
+		http.Error(w, "Unsupported document format", http.StatusUnsupportedMediaType)
+		return
+	}
+	switch ext {
+	case ".pdf":
 		logging.Log.Debug("Serving PDF directly", "path", docPath)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		http.ServeFile(w, r, docPath)
-		return
+	case ".txt", ".md", ".markdown":
+		c.servePlainTextDocument(w, r, docPath, assetPath)
+	case ".html", ".htm", ".xhtml":
+		c.serveLocalHTMLDocument(w, r, docPath, assetPath)
+	case ".cbz", ".cbr":
+		c.serveConvertedWith(w, r, documentConversion{
+			docPath:   docPath,
+			assetPath: assetPath,
+			convert:   reading.ConvertComicToOEB,
+		})
+	default:
+		c.serveConvertedDocument(w, r, docPath, assetPath)
 	}
-
-	c.serveConvertedDocument(w, r, docPath, assetPath)
 }
 
 // extractEpubPath extracts and validates the path from the request URL.
@@ -208,20 +233,97 @@ func (c *Server) serveHTMLFolder(w http.ResponseWriter, r *http.Request, docPath
 	serveHTMLWithTOC(w, r, docPath, docPath)
 }
 
+// servePlainTextDocument serves TXT/Markdown files as escaped HTML so they are
+// readable without installing calibre.
+func (c *Server) servePlainTextDocument(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
+	if assetPath != "" {
+		http.NotFound(w, r)
+		return
+	}
+	content, err := os.ReadFile(docPath)
+	if err != nil {
+		logging.Log.Error("Failed to read text document", "path", docPath, "error", err)
+		http.Error(w, "Unable to open document", http.StatusUnprocessableEntity)
+		return
+	}
+	setDocumentSecurityHeaders(w)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(renderPlainTextDocument(filepath.Base(docPath), string(content))))
+}
+
+func renderPlainTextDocument(title, content string) string {
+	normalized := strings.ReplaceAll(content, "\r\n", "\n")
+	normalized = strings.ReplaceAll(normalized, "\r", "\n")
+	body := strings.ReplaceAll(html.EscapeString(normalized), "\n", "<br>\n")
+	escapedTitle := html.EscapeString(title)
+	return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>` + escapedTitle + `</title>
+<style>
+body { max-width: 720px; margin: 0 auto; padding: 1rem; font-family: serif; line-height: 1.6; }
+</style>
+</head>
+<body><div class="plain-text">` + body + `</div></body>
+</html>`
+}
+
+// serveLocalHTMLDocument serves a single HTML file and its relative assets.
+func (c *Server) serveLocalHTMLDocument(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
+	if assetPath != "" {
+		baseDir := filepath.Dir(docPath)
+		assetFile := filepath.Join(baseDir, filepath.FromSlash(assetPath))
+		if filepath.IsAbs(assetPath) || !pathWithinBase(baseDir, assetFile) {
+			http.Error(w, "Invalid asset path", http.StatusBadRequest)
+			return
+		}
+		serveFileWithMimeType(w, r, assetFile)
+		return
+	}
+	serveFileWithMimeType(w, r, docPath)
+}
+
+type documentConverter func(context.Context, string) (string, error)
+
+type documentConversion struct {
+	docPath   string
+	assetPath string
+	convert   documentConverter
+}
+
 // serveConvertedDocument converts the document via calibre and serves the result.
 func (c *Server) serveConvertedDocument(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
-	logging.Log.Info("Converting document to HTML", "path", docPath)
-	htmlDir, err := reading.ConvertEpubToOEB(r.Context(), docPath)
+	c.serveConvertedWith(w, r, documentConversion{
+		docPath:   docPath,
+		assetPath: assetPath,
+		convert:   reading.ConvertEpubToOEB,
+	})
+}
+
+func (c *Server) serveConvertedWith(w http.ResponseWriter, r *http.Request, req documentConversion) {
+	logging.Log.Info("Converting document to HTML", "path", req.docPath)
+	htmlDir, err := req.convert(r.Context(), req.docPath)
 	if err != nil {
-		logging.Log.Error("EPUB conversion failed", "path", docPath, "error", err)
-		http.Error(w, fmt.Sprintf("Conversion failed: %v", err), http.StatusInternalServerError)
+		if errors.Is(err, reading.ErrEbookConvertNotFound) {
+			logging.Log.Warn("Document conversion requires calibre", "path", req.docPath, "error", err)
+			http.Error(
+				w,
+				"Document preview requires calibre (install ebook-convert)",
+				http.StatusNotImplemented,
+			)
+			return
+		}
+		logging.Log.Error("Document conversion failed", "path", req.docPath, "error", err)
+		http.Error(w, "Unable to open document: malformed or unsupported file", http.StatusUnprocessableEntity)
 		return
 	}
 	logging.Log.Debug("Conversion successful", "htmlDir", htmlDir)
 
-	if assetPath != "" {
-		assetFile := filepath.Join(htmlDir, filepath.FromSlash(assetPath))
-		if filepath.IsAbs(assetPath) || !pathWithinBase(htmlDir, assetFile) {
+	if req.assetPath != "" {
+		assetFile := filepath.Join(htmlDir, filepath.FromSlash(req.assetPath))
+		if filepath.IsAbs(req.assetPath) || !pathWithinBase(htmlDir, assetFile) {
 			http.Error(w, "Invalid asset path", http.StatusBadRequest)
 			return
 		}
@@ -231,7 +333,7 @@ func (c *Server) serveConvertedDocument(w http.ResponseWriter, r *http.Request, 
 	}
 
 	logging.Log.Info("Serving converted HTML with TOC", "htmlDir", htmlDir)
-	serveHTMLWithTOC(w, r, htmlDir, docPath)
+	serveHTMLWithTOC(w, r, htmlDir, req.docPath)
 }
 
 // serveHTMLWithTOC serves calibre HTML output with a sticky TOC header

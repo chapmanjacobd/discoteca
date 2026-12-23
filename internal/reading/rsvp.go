@@ -1280,6 +1280,10 @@ func extractTextFromHTMLFile(path string) (string, error) {
 	return text, nil
 }
 
+// ErrEbookConvertNotFound reports that the optional calibre converter is not
+// installed. Callers can distinguish this from a malformed input document.
+var ErrEbookConvertNotFound = errors.New("ebook-convert not found (install calibre)")
+
 // ConvertEpubToOEB converts EPUB/text documents to HTML format using calibre's ebook-convert.
 // The converted files are stored in the user's application cache directory with
 // automatic cleanup of files older than 3 days.
@@ -1288,7 +1292,7 @@ func ConvertEpubToOEB(ctx context.Context, inputPath string) (string, error) {
 	// Check for ebook-convert
 	ebookConvertBin := "ebook-convert"
 	if _, err := exec.LookPath(ebookConvertBin); err != nil {
-		return "", fmt.Errorf("ebook-convert not found (install calibre): %w", err)
+		return "", fmt.Errorf("%w: %w", ErrEbookConvertNotFound, err)
 	}
 
 	// Create cache directory

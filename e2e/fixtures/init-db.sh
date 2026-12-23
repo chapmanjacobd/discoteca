@@ -139,6 +139,35 @@ MD
 pandoc -f markdown -t epub -o "$MEDIA_DIR/documents/test-book.epub" "$MEDIA_DIR/documents/test-book.md"
 echo "Created EPUB: $MEDIA_DIR/documents/test-book.epub"
 
+# Native TXT reader fixture (long enough to exercise scroll progress)
+{
+    echo "Reader parity notes"
+    echo
+    for i in $(seq 1 160); do
+        echo "Paragraph $i: Discoteca keeps reading progress simple and local."
+        echo
+    done
+} > "$MEDIA_DIR/documents/test-note.txt"
+
+# Native CBZ comic fixture with natural page ordering
+COMIC_TMP=$(mktemp -d)
+ffmpeg -y -f lavfi -i color=c=blue:s=120x180:d=1 -frames:v 1 "$COMIC_TMP/page2.png" 2>/dev/null
+ffmpeg -y -f lavfi -i color=c=red:s=120x180:d=1 -frames:v 1 "$COMIC_TMP/page10.jpg" 2>/dev/null
+python3 - "$COMIC_TMP" "$MEDIA_DIR/documents/test-comic.cbz" <<'PY'
+import os
+import sys
+import zipfile
+
+src, dst = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(dst, "w") as archive:
+    for name in ["page2.png", "page10.jpg"]:
+        archive.write(os.path.join(src, name), name)
+PY
+rm -rf "$COMIC_TMP"
+
+# Malformed EPUB fixture for reader error handling
+printf 'this is not a valid epub archive\n' > "$MEDIA_DIR/documents/broken.epub"
+
 # VTT subtitle files (external subtitles for caption scanning)
 cat > "$MEDIA_DIR/videos/test_video1.vtt" << 'VTT'
 WEBVTT
