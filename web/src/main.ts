@@ -5758,10 +5758,181 @@ document.addEventListener('DOMContentLoaded', () => {
         applyDocumentViewSettings();
     }
 
+    function metadataSearchHref(value: string): string {
+        const params = new URLSearchParams();
+        params.set('mode', 'search');
+        params.set('search', value);
+        params.set('search_type', 'fts');
+        return `#${params.toString()}`;
+    }
+
+    function metadataCategoryHref(value: string): string {
+        const params = new URLSearchParams();
+        params.set('mode', 'search');
+        params.append('category', value);
+        params.set('search_type', 'fts');
+        return `#${params.toString()}`;
+    }
+
+    function metadataLanguageHref(value: string): string {
+        const params = new URLSearchParams();
+        params.set('mode', 'search');
+        params.append('language', value);
+        params.set('search_type', 'fts');
+        return `#${params.toString()}`;
+    }
+
+    function metadataLink(label: string, href: string, title = ''): string {
+        const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
+        return `<a class="metadata-link" href="${escapeHtml(href)}"${titleAttr}>${escapeHtml(label)}</a>`;
+    }
+
+    function renderMetadataDetails(details: any) {
+        const content = document.getElementById('metadata-details-content');
+        if (!content) return;
+        if (!details || typeof details !== 'object') {
+            content.innerHTML = '<div class="metadata-empty">No additional metadata available.</div>';
+            content.classList.remove('hidden');
+            return;
+        }
+
+        const rows: string[] = [];
+        const addRow = (label: string, valueHtml: string) => {
+            rows.push(`<div class="metadata-details-label">${escapeHtml(label)}</div>`);
+            rows.push(`<div class="metadata-details-value">${valueHtml}</div>`);
+        };
+        const addSection = (title: string) => {
+            rows.push(`<div class="metadata-details-section-title">${escapeHtml(title)}</div>`);
+        };
+        const addLinks = (label: string, values: string[], hrefFor: (value: string) => string, titleFor?: (value: string) => string) => {
+            if (!Array.isArray(values) || values.length === 0) return;
+            const links = values
+                .filter(value => typeof value === 'string' && value.trim() !== '')
+                .map(value => metadataLink(value, hrefFor(value), titleFor ? titleFor(value) : ''));
+            if (links.length === 0) return;
+            addRow(label, `<div class="metadata-list">${links.join('')}</div>`);
+        };
+        const addValueRow = (label: string, value: any) => {
+            if (value === null || value === undefined || value === '') return;
+            addRow(label, escapeHtml(String(value)));
+        };
+
+        if (details.title) addValueRow('Title', details.title);
+        addLinks('Authors', details.authors || [], value => metadataSearchHref(value), value => `Search for ${value}`);
+        if (details.series) {
+            let seriesHtml = metadataLink(details.series, metadataSearchHref(details.series), `Search for ${details.series}`);
+            if (details.series_index !== null && details.series_index !== undefined) {
+                seriesHtml += ` #${escapeHtml(String(details.series_index))}`;
+            }
+            addRow('Series', seriesHtml);
+        }
+        addValueRow('Publisher', details.publisher);
+        addLinks('Tags', details.tags || [], value => metadataCategoryHref(value), value => `Filter by category ${value}`);
+        addLinks('Language', details.language ? [details.language] : [], value => metadataLanguageHref(value), value => `Filter by language ${value}`);
+        if (details.rating !== null && details.rating !== undefined && details.rating !== 0) {
+            addRow('Rating', `${escapeHtml(String(details.rating))}/10`);
+        }
+        if (details.description) {
+            addRow('Description', escapeHtml(String(details.description)));
+        }
+
+        const identifiers = details.identifiers && typeof details.identifiers === 'object'
+            ? Object.entries(details.identifiers).sort(([a], [b]) => a.localeCompare(b))
+            : [];
+        if (identifiers.length > 0) {
+            addSection('Identifiers');
+            identifiers.forEach(([kind, value]) => addValueRow(kind, value));
+        }
+
+        const publication = details.publication || {};
+        const pubRows = [
+            ['Published', publication.pubdate],
+            ['Added', publication.added],
+            ['UUID', publication.uuid]
+        ].filter(([, value]) => value !== null && value !== undefined && value !== '');
+        if (pubRows.length > 0) {
+            addSection('Publication');
+            pubRows.forEach(([label, value]) => addValueRow(String(label), value));
+        }
+
+        const formats = Array.isArray(details.formats) ? details.formats : [];
+        if (formats.length > 0) {
+            addSection('Formats');
+            addLinks(
+                'Formats',
+                formats.map((format: any) => format?.format).filter((format: any) => typeof format === 'string' && format),
+                value => metadataSearchHref(`.${value.toLowerCase()}`),
+                value => `Search for .${value.toLowerCase()} files`
+            );
+        }
+
+        if (rows.length === 0) {
+            content.innerHTML = '<div class="metadata-empty">No additional metadata available.</div>';
+        } else {
+            content.innerHTML = rows.join('');
+        }
+        content.classList.remove('hidden');
+    }
+
+    async function loadMetadataDetails(item: any) {
+        if (!item) return;
+        const button = document.getElementById('metadata-details-btn') as HTMLButtonElement | null;
+        const content = document.getElementById('metadata-details-content');
+        if (!button || !content) return;
+        const params = new URLSearchParams();
+        params.set('path', item.path);
+        if (item.db) params.set('db', item.db);
+
+        button.disabled = true;
+        button.textContent = 'Loading details…';
+        content.classList.add('hidden');
+        content.innerHTML = '';
+        try {
+            const resp = await fetchAPI(`/api/metadata/details?${params.toString()}`);
+            if (!resp.ok) {
+                let message = 'No additional metadata available.';
+                if (resp.status === 403) {
+                    message = 'Access denied.';
+                } else if (resp.status === 404) {
+                    message = 'No additional metadata available.';
+                } else {
+                    try {
+                        const body = await resp.json();
+                        if (body?.error) message = body.error;
+                    } catch {
+                        // Keep the generic message for non-JSON errors.
+                    }
+                }
+                content.innerHTML = `<div class="metadata-empty">${escapeHtml(message)}</div>`;
+                content.classList.remove('hidden');
+                return;
+            }
+            renderMetadataDetails(await resp.json());
+        } catch {
+            content.innerHTML = '<div class="metadata-empty">Failed to load details.</div>';
+            content.classList.remove('hidden');
+        } finally {
+            button.disabled = false;
+            button.textContent = 'Show details';
+        }
+    }
+
     function showMetadata(item) {
         if (!item) return;
         const content = document.getElementById('metadata-content');
         if (!content) return;
+
+        const detailsButton = document.getElementById('metadata-details-btn') as HTMLButtonElement | null;
+        const detailsContent = document.getElementById('metadata-details-content');
+        if (detailsButton) {
+            detailsButton.disabled = false;
+            detailsButton.textContent = 'Show details';
+            detailsButton.onclick = () => loadMetadataDetails(item);
+        }
+        if (detailsContent) {
+            detailsContent.innerHTML = '';
+            detailsContent.classList.add('hidden');
+        }
 
         const formatValue = (key, val) => {
             if (val === null || val === undefined || val === '') return '-';

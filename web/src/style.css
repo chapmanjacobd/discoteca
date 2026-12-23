@@ -1824,20 +1824,94 @@ input:checked+.slider:before {
 /*                               METADATA & HELP                              */
 /* -------------------------------------------------------------------------- */
 
-#metadata-grid {
+#metadata-grid,
+.metadata-grid {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 0.5rem 1.5rem;
     font-size: 0.9rem;
 }
 
-#metadata-grid div:nth-child(odd) {
+#metadata-grid div:nth-child(odd),
+.metadata-grid div:nth-child(odd) {
     font-weight: 600;
     color: var(--text-muted);
 }
 
-#metadata-grid div:nth-child(even) {
+#metadata-grid div:nth-child(even),
+.metadata-grid div:nth-child(even) {
     word-break: break-all;
+}
+
+#metadata-details-section {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color);
+}
+
+#metadata-details-btn {
+    width: 100%;
+}
+
+.metadata-details {
+    display: grid;
+    grid-template-columns: minmax(7rem, auto) 1fr;
+    gap: 0.45rem 1rem;
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+}
+
+.metadata-details.hidden {
+    display: none;
+}
+
+.metadata-details-section-title {
+    grid-column: 1 / -1;
+    margin-top: 0.5rem;
+    padding-bottom: 0.15rem;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--accent-color);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+}
+
+.metadata-details-label {
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.metadata-details-value {
+    min-width: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.metadata-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.65rem;
+}
+
+.metadata-link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent-color);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+    text-align: left;
+}
+
+.metadata-link:hover {
+    opacity: 0.8;
+}
+
+.metadata-empty {
+    grid-column: 1 / -1;
+    color: var(--text-muted);
 }
 
 #shortcut-list section {
@@ -2421,7 +2495,8 @@ body.has-pip #content {
         width: 80px;
     }
 
-    #metadata-grid div:nth-child(odd) {
+    #metadata-grid div:nth-child(odd),
+    .metadata-grid div:nth-child(odd) {
         margin-top: 0.6rem;
         font-size: 0.75rem;
     }

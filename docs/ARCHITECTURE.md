@@ -58,6 +58,19 @@ These are deliberate non-goals:
 | `internal/testutils` | Shared test fixtures. |
 | `web` | Embedded frontend assets. |
 
+## On-demand metadata views
+
+Calibre is the source of truth for imported ebook metadata. `internal/calibre`
+reads the catalog read-only, and the import refreshes a local read-only
+snapshot in the `calibre_metadata` table from the catalog fields (formats,
+authors, series/index, publisher, tags, language, rating, description,
+identifiers, and publication metadata). The `GET /api/metadata/details`
+response reads that snapshot, falling back to basic media fields for non-catalog
+items. It never writes back to Calibre, remains available with
+`disco serve --read-only`, and keeps those fields out of default media cards,
+folder navigation, search controls, and filters. The web metadata modal loads
+the view only when the user opens details.
+
 ## Dependency rules
 
 - `models` must not import `db`.

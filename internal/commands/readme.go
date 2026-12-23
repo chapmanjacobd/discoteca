@@ -172,6 +172,9 @@ func writeCalibreRefresh(sb *strings.Builder) {
 	sb.WriteString(
 		"`disco database import calibre` is a repeatable, read-only refresh workflow. Calibre remains the source of truth: each run imports all available formats and metadata, updates changed rows, and marks media from that library as deleted when files are missing or formats are removed (disable with `--no-prune`). Each imported row retains its source library association, so refreshing one Calibre library does not disturb media from another library or unrelated media. Repeated refreshes are idempotent.\n\n",
 	)
+	sb.WriteString(
+		"The default media cards, folder navigation, search controls, and filters are unchanged. Richer catalog fields (formats, authors, series and series index, publisher, tags, language, rating, description, identifiers, and publication metadata) are available on demand from the metadata modal's `Show details` button or `GET /api/metadata/details?db=...&path=...`. The API reads a local read-only snapshot of the imported catalog fields that is refreshed from Calibre on each import, and it never writes back to Calibre. The details view remains available with `disco serve --read-only`.\n\n",
+	)
 }
 
 var subcommandExamples = map[string][]string{

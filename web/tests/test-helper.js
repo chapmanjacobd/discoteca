@@ -22,6 +22,32 @@ export async function setupTestEnvironment(initialLocalStorage) {
         let data = [];
         if (url.includes('/api/databases')) {
             data = mocks.databases || { databases: ['test.db'], read_only: false, dev: false };
+        } else if (url.includes('/api/metadata/details')) {
+            data = mocks.metadata_details || {
+                path: 'video1.mp4',
+                db: 'test.db',
+                read_only: true,
+                title: 'Test Book',
+                format: 'EPUB',
+                authors: ['Alice'],
+                series: 'The Series',
+                series_index: 2,
+                publisher: 'Example Press',
+                tags: ['Adventure', 'Fantasy'],
+                language: 'eng',
+                rating: 8,
+                description: 'Hello world',
+                identifiers: { isbn: '9780000000001', doi: '10.1000/test' },
+                publication: {
+                    pubdate: '2020-01-02T03:04:05+00:00',
+                    added: '2021-02-03 04:05:06+00:00',
+                    uuid: 'test-uuid'
+                },
+                formats: [
+                    { format: 'EPUB', path: '/library/Alice/Book.epub', size: 100 },
+                    { format: 'PDF', path: '/library/Alice/Book.pdf', size: 200 }
+                ]
+            };
         } else if (url.includes('/api/categories')) {
             data = mocks.categories || [{ category: 'comedy', count: 5 }, { category: 'music', count: 3 }];
         } else if (url.includes('/api/genres')) {
