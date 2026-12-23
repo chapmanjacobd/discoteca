@@ -7,6 +7,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.js'],
     css: false,
+    isolate: false,
     maxThreads: os.cpus().length,
     minThreads: Math.min(os.cpus().length, 4),
     sequence: {

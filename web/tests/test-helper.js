@@ -2,7 +2,107 @@ import { vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 
+const testRuntimeKey = '__discotecaTestRuntime';
+
+function installTestRuntime() {
+    if (window[testRuntimeKey]) {
+        return window[testRuntimeKey];
+    }
+
+    const listeners = [];
+    const timers = new Set();
+    const runtime = {
+        cleanup() {
+            for (const { target, type, listener, options, remove } of listeners.splice(0)) {
+                remove(type, listener, options);
+            }
+
+            for (const { id, clear } of timers) {
+                clear(id);
+            }
+            timers.clear();
+        }
+    };
+
+    for (const target of [window, document]) {
+        const add = target.addEventListener.bind(target);
+        const remove = target.removeEventListener.bind(target);
+
+        target.addEventListener = (type, listener, options) => {
+            listeners.push({ target, type, listener, options, remove });
+            add(type, listener, options);
+        };
+
+        target.removeEventListener = (type, listener, options) => {
+            const capture = typeof options === 'boolean' ? options : options?.capture || false;
+            for (let index = listeners.length - 1; index >= 0; index--) {
+                const registered = listeners[index];
+                const registeredCapture = typeof registered.options === 'boolean'
+                    ? registered.options
+                    : registered.options?.capture || false;
+                if (
+                    registered.target === target &&
+                    registered.type === type &&
+                    registered.listener === listener &&
+                    registeredCapture === capture
+                ) {
+                    listeners.splice(index, 1);
+                }
+            }
+            remove(type, listener, options);
+        };
+    }
+
+    for (const target of [globalThis, window]) {
+        const setTimeout = target.setTimeout.bind(target);
+        const clearTimeout = target.clearTimeout.bind(target);
+        const setInterval = target.setInterval.bind(target);
+        const clearInterval = target.clearInterval.bind(target);
+
+        target.setTimeout = (callback, delay, ...args) => {
+            let timer;
+            const wrappedCallback = (...callbackArgs) => {
+                timers.delete(timer);
+                return callback(...callbackArgs);
+            };
+            const id = setTimeout(wrappedCallback, delay, ...args);
+            timer = { id, clear: clearTimeout };
+            timers.add(timer);
+            return id;
+        };
+
+        target.clearTimeout = (id) => {
+            for (const timer of timers) {
+                if (timer.id === id && timer.clear === clearTimeout) {
+                    timers.delete(timer);
+                }
+            }
+            return clearTimeout(id);
+        };
+
+        target.setInterval = (callback, delay, ...args) => {
+            const id = setInterval(callback, delay, ...args);
+            timers.add({ id, clear: clearInterval });
+            return id;
+        };
+
+        target.clearInterval = (id) => {
+            for (const timer of timers) {
+                if (timer.id === id && timer.clear === clearInterval) {
+                    timers.delete(timer);
+                }
+            }
+            return clearInterval(id);
+        };
+    }
+
+    window[testRuntimeKey] = runtime;
+    return runtime;
+}
+
 export async function setupTestEnvironment(initialLocalStorage) {
+    installTestRuntime().cleanup();
+
     // Mock CSS.escape (missing in JSDOM)
     global.CSS = {
         escape: (s) => s.replace(/([!"#$%&'()*+,.\/:;<=>?@\[\\\]^`{|}~])/g, "\\$1")
