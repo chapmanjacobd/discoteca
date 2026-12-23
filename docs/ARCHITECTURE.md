@@ -5,6 +5,22 @@ server depend on domain packages, and domain packages depend on the database,
 models, and small shared helpers. Nothing in `internal/models` imports
 `internal/db`; persistence converts rows with `db.Media.ToModel()`.
 
+## Product scope
+
+Discoteca is intended to provide a simple, read-first library experience.
+These are deliberate non-goals:
+
+- Keep the interface simple rather than reproducing every Calibre-Web
+  configuration and administration screen.
+- Minimize configuration options by choosing sensible defaults.
+- Prioritize browsing, searching, reading, and downloading over write-heavy
+  workflows.
+- Do not provide direct metadata editing or manual ebook-conversion tools.
+  Calibre remains the source of truth for ebook metadata and conversion.
+- Do not add service-specific integrations when a generic mechanism can solve
+  the problem, such as Calibre for ebook management or rclone for remote
+  storage.
+
 ## Packages
 
 | Package | Responsibility |
