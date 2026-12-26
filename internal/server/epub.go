@@ -98,11 +98,18 @@ func (c *Server) HandleEpubConvert(w http.ResponseWriter, r *http.Request) {
 	}
 	docPath = docKey
 
-	fileInfo, err := os.Stat(docPath)
+	validated, err := c.validateMediaPath(docPath, true)
 	if err != nil {
-		c.serveMissingDocumentPath(w, r, docPath, assetPath)
+		if errors.Is(err, os.ErrNotExist) {
+			c.serveMissingDocumentPath(w, r, docPath, assetPath)
+			return
+		}
+		status := mediaPathErrorStatus(err)
+		logging.Log.Warn("Access denied to document path", "path", docPath, "error", err)
+		http.Error(w, "Access denied", status)
 		return
 	}
+	fileInfo := validated.info
 	if fileInfo.IsDir() {
 		c.serveFolderDocument(w, r, docPath, assetPath)
 		return
@@ -115,6 +122,10 @@ func (c *Server) serveMissingDocumentPath(w http.ResponseWriter, r *http.Request
 	if folderPath == "" {
 		logging.Log.Error("Document file not found on disk", "path", docPath)
 		http.Error(w, "File not found", http.StatusNotFound)
+		return
+	}
+	if _, err := c.validateMediaPath(folderPath, true); err != nil {
+		http.Error(w, "Access denied", mediaPathErrorStatus(err))
 		return
 	}
 	c.serveFolderDocument(w, r, folderPath, assetPath)
@@ -141,7 +152,10 @@ func (c *Server) serveDocumentContent(w http.ResponseWriter, r *http.Request, do
 	case ".pdf":
 		logging.Log.Debug("Serving PDF directly", "path", docPath)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.ServeFile(w, r, docPath)
+		w.Header().Set("Content-Type", "application/pdf")
+		if err := serveMediaFile(c, w, r, docPath); err != nil {
+			http.Error(w, "Document not accessible", mediaPathErrorStatus(err))
+		}
 	case ".txt", ".md", ".markdown":
 		c.servePlainTextDocument(w, r, docPath, assetPath)
 	case ".html", ".htm", ".xhtml":
@@ -165,13 +179,20 @@ func (c *Server) extractEpubPath(w http.ResponseWriter, r *http.Request) string 
 		pathParts = strings.TrimPrefix(r.URL.Path, "/api/epub/")
 	}
 
-	// net/http has already decoded the request path exactly once.
-	if pathParts == "" || pathParts == "/" {
+	// net/http has already decoded the request path once. Normalize the
+	// remaining encoding and Unicode forms before resolving the file.
+	normalized, err := normalizeRequestPath(pathParts)
+	if err != nil {
+		logging.Log.Warn("Rejected invalid document path", "path", pathParts, "error", err)
+		http.Error(w, "Invalid path", http.StatusBadRequest)
+		return ""
+	}
+	if normalized == "" || normalized == "/" {
 		http.Error(w, "Path required", http.StatusBadRequest)
 		return ""
 	}
 
-	return pathParts
+	return normalized
 }
 
 // resolveDocAndAssetPath splits the URL path into document path and optional asset path
@@ -222,12 +243,21 @@ func (c *Server) normalizeFolderPath(docPath string) string {
 // serveHTMLFolder serves an HTML folder directly, with optional asset or TOC wrapper.
 func (c *Server) serveHTMLFolder(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
 	if assetPath != "" {
-		assetFile := filepath.Join(docPath, filepath.FromSlash(assetPath))
-		if filepath.IsAbs(assetPath) || !pathWithinBase(docPath, assetFile) {
+		if err := validateRelativeAssetPath(assetPath); err != nil {
 			http.Error(w, "Invalid asset path", http.StatusBadRequest)
 			return
 		}
-		serveFileWithMimeType(w, r, assetFile)
+		assetFile := filepath.Join(docPath, filepath.FromSlash(assetPath))
+		resolvedAsset, ok := resolveWithinBase(docPath, assetFile)
+		if !ok {
+			http.Error(w, "Invalid asset path", http.StatusBadRequest)
+			return
+		}
+		if _, err := c.validateMediaPath(resolvedAsset, false); err != nil {
+			http.Error(w, "Invalid asset path", mediaPathErrorStatus(err))
+			return
+		}
+		serveFileWithMimeType(w, r, resolvedAsset)
 		return
 	}
 	serveHTMLWithTOC(w, r, docPath, docPath)
@@ -273,13 +303,22 @@ body { max-width: 720px; margin: 0 auto; padding: 1rem; font-family: serif; line
 // serveLocalHTMLDocument serves a single HTML file and its relative assets.
 func (c *Server) serveLocalHTMLDocument(w http.ResponseWriter, r *http.Request, docPath, assetPath string) {
 	if assetPath != "" {
-		baseDir := filepath.Dir(docPath)
-		assetFile := filepath.Join(baseDir, filepath.FromSlash(assetPath))
-		if filepath.IsAbs(assetPath) || !pathWithinBase(baseDir, assetFile) {
+		if err := validateRelativeAssetPath(assetPath); err != nil {
 			http.Error(w, "Invalid asset path", http.StatusBadRequest)
 			return
 		}
-		serveFileWithMimeType(w, r, assetFile)
+		baseDir := filepath.Dir(docPath)
+		assetFile := filepath.Join(baseDir, filepath.FromSlash(assetPath))
+		resolvedAsset, ok := resolveWithinBase(baseDir, assetFile)
+		if !ok {
+			http.Error(w, "Invalid asset path", http.StatusBadRequest)
+			return
+		}
+		if _, err := c.validateMediaPath(resolvedAsset, false); err != nil {
+			http.Error(w, "Invalid asset path", mediaPathErrorStatus(err))
+			return
+		}
+		serveFileWithMimeType(w, r, resolvedAsset)
 		return
 	}
 	serveFileWithMimeType(w, r, docPath)
@@ -331,13 +370,18 @@ func (c *Server) serveConvertedWith(w http.ResponseWriter, r *http.Request, req 
 	logging.Log.Debug("Conversion successful", "htmlDir", htmlDir)
 
 	if req.assetPath != "" {
-		assetFile := filepath.Join(htmlDir, filepath.FromSlash(req.assetPath))
-		if filepath.IsAbs(req.assetPath) || !pathWithinBase(htmlDir, assetFile) {
+		if err := validateRelativeAssetPath(req.assetPath); err != nil {
 			http.Error(w, "Invalid asset path", http.StatusBadRequest)
 			return
 		}
-		logging.Log.Debug("Serving asset", "assetFile", assetFile)
-		serveFileWithMimeType(w, r, assetFile)
+		assetFile := filepath.Join(htmlDir, filepath.FromSlash(req.assetPath))
+		resolvedAsset, ok := resolveWithinBase(htmlDir, assetFile)
+		if !ok {
+			http.Error(w, "Invalid asset path", http.StatusBadRequest)
+			return
+		}
+		logging.Log.Debug("Serving asset", "assetFile", resolvedAsset)
+		serveFileWithMimeType(w, r, resolvedAsset)
 		return
 	}
 

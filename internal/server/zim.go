@@ -162,6 +162,10 @@ func (c *Server) HandleZimView(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not a .zim file", http.StatusBadRequest)
 		return
 	}
+	if err := validateFilesystemPath(path); err != nil {
+		http.Error(w, "Invalid path", mediaPathErrorStatus(err))
+		return
+	}
 	if c.isPathBlocklisted(path) {
 		http.Error(w, "Access denied: sensitive path", http.StatusForbidden)
 		return
@@ -172,6 +176,10 @@ func (c *Server) HandleZimView(w http.ResponseWriter, r *http.Request) {
 	}
 	if found, _ := c.getMediaTypeFromDB(r.Context(), path); !found {
 		http.Error(w, "ZIM file not found in database", http.StatusForbidden)
+		return
+	}
+	if _, err := c.validateMediaPath(path, false); err != nil {
+		http.Error(w, "ZIM file not accessible", mediaPathErrorStatus(err))
 		return
 	}
 

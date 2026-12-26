@@ -25,7 +25,12 @@ func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
 	dbParam := r.URL.Query().Get("db")
 
 	if path == "" {
-		http.Error(w, "Path required", http.StatusBadRequest)
+		http.Error(w, "Path Required", http.StatusBadRequest)
+		return
+	}
+	if err := validateFilesystemPath(path); err != nil {
+		logging.Log.Warn("Access denied: invalid path", "path", path, "error", err)
+		http.Error(w, "Invalid path", mediaPathErrorStatus(err))
 		return
 	}
 
@@ -74,12 +79,19 @@ func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	isLocal := fileutil.FileExists(localPath)
-	if !isLocal {
-		logging.Log.Warn("File not found on disk", "path", path)
-		http.Error(w, "File not found", http.StatusNotFound)
+	validated, err := c.validateMediaPath(localPath, false)
+	if err != nil {
+		status := mediaPathErrorStatus(err)
+		if status == http.StatusForbidden {
+			logging.Log.Warn("Access denied to media path", "path", path, "error", err)
+			http.Error(w, "Access denied", status)
+			return
+		}
+		logging.Log.Warn("File not found on disk", "path", path, "error", err)
+		http.Error(w, "File not found", status)
 		return
 	}
+	localPath = validated.resolved
 
 	strategy := media.GetTranscodeStrategy(m)
 	logging.Log.Debug(
@@ -106,7 +118,16 @@ func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	logging.Log.Debug("Serving local file", "path", localPath)
-	http.ServeFile(w, r, localPath)
+	if err := serveMediaFile(c, w, r, path); err != nil {
+		status := mediaPathErrorStatus(err)
+		if status == http.StatusForbidden {
+			logging.Log.Warn("Access denied while serving media", "path", path, "error", err)
+			http.Error(w, "Access denied", status)
+			return
+		}
+		logging.Log.Warn("Unable to serve media file", "path", path, "error", err)
+		http.Error(w, "File not found", status)
+	}
 }
 
 func (c *Server) HandleTrash(w http.ResponseWriter, r *http.Request) {
@@ -354,6 +375,10 @@ func (c *Server) HandleEmptyBin(w http.ResponseWriter, r *http.Request) {
 		seen := make(map[string]bool, len(req.Paths))
 		invalid := 0
 		for _, p := range req.Paths {
+			if err := validateFilesystemPath(p); err != nil {
+				http.Error(w, "Invalid path", mediaPathErrorStatus(err))
+				return
+			}
 			if c.isPathBlocklisted(p) {
 				http.Error(w, "Access denied: sensitive path", http.StatusForbidden)
 				return

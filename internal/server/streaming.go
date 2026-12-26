@@ -358,18 +358,14 @@ func (c *Server) convertSubtitleToVTT(ctx context.Context, path, streamIndex str
 	return stdout.buf, nil
 }
 
-func readSubtitleFileLimited(path string) ([]byte, error) {
-	file, err := os.Open(path)
+func (c *Server) readSubtitleFileLimited(path string) ([]byte, error) {
+	file, validated, err := c.openMediaFile(path, false)
 	if err != nil {
 		return nil, err
 	}
 	defer file.Close()
 
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if info.Size() > maxSubtitleBytes {
+	if validated.info.Size() > maxSubtitleBytes {
 		return nil, errSubtitleTooLarge
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxSubtitleBytes+1))
@@ -429,35 +425,51 @@ func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if ext == ".idx" {
-		if _, err := c.validateVobSubFiles(path); err != nil {
+		subPath, err := c.validateVobSubFiles(path)
+		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		if _, err := c.validateMediaPath(subPath, false); err != nil {
+			http.Error(w, "Subtitle not found", mediaPathErrorStatus(err))
 			return
 		}
 	}
 
-	if info, err := os.Stat(path); err == nil && info.Size() > maxSubtitleBytes {
-		logging.Log.Warn("Subtitle file exceeds maximum size", "path", path, "size", info.Size())
+	validated, err := c.validateMediaPath(path, false)
+	if err != nil {
+		status := mediaPathErrorStatus(err)
+		if status == http.StatusForbidden {
+			http.Error(w, "Access denied", status)
+			return
+		}
+		http.Error(w, "Subtitle not found", status)
+		return
+	}
+	resolvedPath := validated.resolved
+	if validated.info.Size() > maxSubtitleBytes {
+		logging.Log.Warn("Subtitle file exceeds maximum size", "path", path, "size", validated.info.Size())
 		http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
 		return
 	}
 
 	if ext == ".vtt" {
-		content, err := readSubtitleFileLimited(path)
-		if errors.Is(err, errSubtitleTooLarge) {
+		content, readErr := c.readSubtitleFileLimited(path)
+		if errors.Is(readErr, errSubtitleTooLarge) {
 			logging.Log.Warn("Subtitle file exceeds maximum size", "path", path)
 			http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
 			return
 		}
-		if err != nil {
-			logging.Log.Warn("Unable to read subtitle file", "path", path, "error", err)
-			http.Error(w, "Unable to read subtitle", http.StatusInternalServerError)
+		if readErr != nil {
+			logging.Log.Warn("Unable to read subtitle file", "path", path, "error", readErr)
+			http.Error(w, "Unable to read subtitle", mediaPathErrorStatus(readErr))
 			return
 		}
 		writeSanitizedSubtitleResponse(w, content)
 		return
 	}
 
-	output, err := c.convertSubtitleToVTT(r.Context(), path, streamIndex)
+	output, err := c.convertSubtitleToVTT(r.Context(), resolvedPath, streamIndex)
 	if errors.Is(err, errSubtitleTooLarge) {
 		logging.Log.Warn("Converted subtitle exceeds maximum size", "path", path)
 		http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
@@ -687,15 +699,22 @@ func (c *Server) writeThumbnailResponse(w http.ResponseWriter, data []byte, cont
 
 // tryServeSmallImage serves the original file if it is small enough to be used directly as a thumbnail
 func (c *Server) tryServeSmallImage(w http.ResponseWriter, path string) bool {
-	if info, err := os.Stat(path); err == nil && info.Size() < 500*1024 {
-		if data, err := os.ReadFile(path); err == nil {
-			ext := strings.ToLower(filepath.Ext(path))
-			contentType := fileutil.GetContentTypeFromExt(ext)
-			c.writeThumbnailResponse(w, data, contentType)
-			return true
-		}
+	file, validated, err := c.openMediaFile(path, false)
+	if err != nil {
+		return false
 	}
-	return false
+	defer file.Close()
+	if validated.info.Size() >= 500*1024 {
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 500*1024))
+	if err != nil {
+		return false
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	contentType := fileutil.GetContentTypeFromExt(ext)
+	c.writeThumbnailResponse(w, data, contentType)
+	return true
 }
 
 // siblingCoverNames are image files that ebook and media tools place next to a
@@ -734,11 +753,15 @@ func (c *Server) tryServeSiblingCover(w http.ResponseWriter, path string) bool {
 	if cover == "" {
 		return false
 	}
-	info, err := os.Stat(cover)
-	if err != nil || info.IsDir() || info.Size() > 10*1024*1024 {
+	file, validated, err := c.openMediaFile(cover, false)
+	if err != nil || validated.info.IsDir() || validated.info.Size() > 10*1024*1024 {
+		if file != nil {
+			_ = file.Close()
+		}
 		return false
 	}
-	data, err := os.ReadFile(cover)
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
 	if err != nil {
 		return false
 	}
@@ -810,6 +833,12 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Access denied", http.StatusForbidden)
 		return
 	}
+	validatedPath, err := c.validateMediaPath(path, false)
+	if err != nil {
+		http.Error(w, "Unable to open media", mediaPathErrorStatus(err))
+		return
+	}
+	resolvedPath := validatedPath.resolved
 
 	// Check cache (skip cache in dev mode)
 	if !c.Dev {
@@ -822,21 +851,21 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Handle image files
-	if mediaType == "image" && c.tryServeSmallImage(w, path) {
+	if mediaType == "image" && c.tryServeSmallImage(w, resolvedPath) {
 		return
 	}
 
 	// Prefer a sidecar cover (Calibre, audiobook folders) over generated
 	// thumbnails, which cannot be produced for text-only formats.
-	if c.tryServeSiblingCover(w, path) {
+	if c.tryServeSiblingCover(w, resolvedPath) {
 		return
 	}
 
 	// Handle document types with smart thumbnails
-	ext := strings.ToLower(filepath.Ext(path))
+	ext := strings.ToLower(filepath.Ext(resolvedPath))
 	switch ext {
 	case ".pdf":
-		thumb, contentType, err := c.generatePDFThumbnail(r.Context(), path)
+		thumb, contentType, err := c.generatePDFThumbnail(r.Context(), resolvedPath)
 		if err != nil {
 			logging.Log.Warn("PDF thumbnail generation failed", "path", path, "error", err)
 			w.WriteHeader(http.StatusNoContent)
@@ -851,7 +880,7 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case ".epub":
-		thumb, contentType, err := c.generateEpubThumbnail(path)
+		thumb, contentType, err := c.generateEpubThumbnail(resolvedPath)
 		if err != nil {
 			logging.Log.Warn("EPUB thumbnail generation failed", "path", path, "error", err)
 			w.WriteHeader(http.StatusNoContent)
@@ -871,7 +900,7 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Default: handle video/audio with ffmpeg
-	thumb, err := c.generateFallbackThumbnail(r.Context(), path, mediaType)
+	thumb, err := c.generateFallbackThumbnail(r.Context(), resolvedPath, mediaType)
 	if err != nil || len(thumb) == 0 {
 		logging.Log.Debug("Thumbnail generation failed", "path", path, "error", err)
 		w.WriteHeader(http.StatusNoContent)
@@ -889,7 +918,11 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 func (c *Server) HandleHLSPlaylist(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
 	if path == "" {
-		http.Error(w, "Path required", http.StatusBadRequest)
+		http.Error(w, "Path Required", http.StatusBadRequest)
+		return
+	}
+	if err := validateFilesystemPath(path); err != nil {
+		http.Error(w, "Invalid path", mediaPathErrorStatus(err))
 		return
 	}
 
@@ -951,12 +984,14 @@ func (c *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Media not found in database", http.StatusForbidden)
 		return
 	}
-
-	if !fileutil.FileExists(path) {
-		logging.Log.Warn("File not found on disk", "path", path)
-		http.Error(w, "File not found", http.StatusNotFound)
+	validatedPath, err := c.validateMediaPath(path, false)
+	if err != nil {
+		status := mediaPathErrorStatus(err)
+		logging.Log.Warn("Unable to stream HLS segment", "path", path, "error", err)
+		http.Error(w, "Media not accessible", status)
 		return
 	}
+	resolvedPath := validatedPath.resolved
 
 	startTime := float64(index * HlsSegmentDuration)
 
@@ -989,7 +1024,7 @@ func (c *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	strategy := media.GetTranscodeStrategy(m)
 	logging.Log.Debug("HLS Segment request", "index", index, "start", startTime, "strategy", strategy, "path", path)
 
-	args := media.GetHLSSegmentArgs(path, startTime, HlsSegmentDuration, strategy)
+	args := media.GetHLSSegmentArgs(resolvedPath, startTime, HlsSegmentDuration, strategy)
 
 	// Skip logging for segments to avoid spam
 	// logging.Log.Debug("HLS Segment", "index", index, "start", startTime)
@@ -1028,6 +1063,7 @@ func serveFileWithMimeType(w http.ResponseWriter, r *http.Request, filePath stri
 		".png":   "image/png",
 		".gif":   "image/gif",
 		".svg":   "image/svg+xml",
+		".pdf":   "application/pdf",
 	}
 
 	w.Header().Set("X-Content-Type-Options", "nosniff")

@@ -13,6 +13,7 @@ require (
 	github.com/muesli/kmeans v0.3.1
 	github.com/ulikunitz/xz v0.5.17
 	golang.org/x/sys v0.50.0
+	golang.org/x/text v0.34.0
 )
 
 require github.com/stretchr/testify v1.11.1 // indirect

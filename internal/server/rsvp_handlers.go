@@ -73,6 +73,11 @@ func (c *Server) validateAndExtractRSVPParams(w http.ResponseWriter, r *http.Req
 		http.Error(w, "Access denied", http.StatusForbidden)
 		return "", 0, errors.New("access denied")
 	}
+	validated, err := c.validateMediaPath(path, false)
+	if err != nil {
+		http.Error(w, "Access denied", mediaPathErrorStatus(err))
+		return "", 0, err
+	}
 
 	wpm := 250
 	if wpmStr := r.URL.Query().Get("wpm"); wpmStr != "" {
@@ -81,7 +86,7 @@ func (c *Server) validateAndExtractRSVPParams(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	return path, wpm, nil
+	return validated.resolved, wpm, nil
 }
 
 func (c *Server) prepareRSVPFiles(ctx context.Context, text, assContent string) (tmpDir, wavPath string, err error) {
