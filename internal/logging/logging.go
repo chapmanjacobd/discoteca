@@ -4,10 +4,12 @@ package logging
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -50,20 +52,125 @@ func SetupLogging(verbosity int) {
 }
 
 func newLogger(level slog.Level, w io.Writer) Logger {
-	return &slogLogger{newSlogLogger(level, w)}
+	return &slogLogger{slog.New(newPlainHandler(level, w))}
 }
 
-func newSlogLogger(level slog.Level, w io.Writer) *slog.Logger {
-	handler := slog.NewJSONHandler(w, &slog.HandlerOptions{
-		Level:       level,
-		ReplaceAttr: sanitizeAttr,
+type plainHandler struct {
+	level  slog.Level
+	out    io.Writer
+	attrs  []slog.Attr
+	groups []string
+	mu     *sync.Mutex
+}
+
+func newPlainHandler(level slog.Level, w io.Writer) slog.Handler {
+	return &plainHandler{
+		level: level,
+		out:   w,
+		mu:    &sync.Mutex{},
+	}
+}
+
+func (h *plainHandler) Enabled(_ context.Context, level slog.Level) bool {
+	return level >= h.level
+}
+
+func (h *plainHandler) Handle(_ context.Context, r slog.Record) error {
+	var line strings.Builder
+	line.WriteString(sanitizeString(r.Message))
+
+	for _, attr := range h.attrs {
+		appendPlainAttr(&line, attr, nil)
+	}
+	r.Attrs(func(attr slog.Attr) bool {
+		appendPlainAttr(&line, attr, h.groups)
+		return true
 	})
-	return slog.New(handler)
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, err := fmt.Fprintln(h.out, line.String())
+	return err
+}
+
+func (h *plainHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	if len(attrs) == 0 {
+		return h
+	}
+
+	owned := make([]slog.Attr, 0, len(attrs))
+	for _, attr := range attrs {
+		owned = append(owned, wrapPlainAttr(attr, h.groups))
+	}
+	all := make([]slog.Attr, 0, len(h.attrs)+len(owned))
+	all = append(all, h.attrs...)
+	all = append(all, owned...)
+	return &plainHandler{
+		level:  h.level,
+		out:    h.out,
+		attrs:  all,
+		groups: append([]string(nil), h.groups...),
+		mu:     h.mu,
+	}
+}
+
+func (h *plainHandler) WithGroup(name string) slog.Handler {
+	if name == "" {
+		return h
+	}
+	groups := append(append([]string(nil), h.groups...), name)
+	return &plainHandler{
+		level:  h.level,
+		out:    h.out,
+		attrs:  append([]slog.Attr(nil), h.attrs...),
+		groups: groups,
+		mu:     h.mu,
+	}
+}
+
+func wrapPlainAttr(attr slog.Attr, groups []string) slog.Attr {
+	for i := len(groups) - 1; i >= 0; i-- {
+		attr = slog.GroupAttrs(groups[i], attr)
+	}
+	return attr
+}
+
+func appendPlainAttr(line *strings.Builder, attr slog.Attr, groups []string) {
+	if attr.Equal(slog.Attr{}) {
+		return
+	}
+
+	value := attr.Value.Resolve()
+	if value.Kind() == slog.KindGroup {
+		nextGroups := groups
+		if attr.Key != "" {
+			nextGroups = append(append([]string(nil), groups...), attr.Key)
+		}
+		for _, child := range value.Group() {
+			appendPlainAttr(line, child, nextGroups)
+		}
+		return
+	}
+
+	attr.Value = value
+	attr = sanitizeAttr(nil, attr)
+	key := attr.Key
+	if len(groups) > 0 {
+		key = strings.Join(append(append([]string(nil), groups...), key), ".")
+	}
+	fmt.Fprintf(line, "\n    %s=%s", sanitizeString(key), plainValue(attr.Value))
+}
+
+func plainValue(value slog.Value) string {
+	if value.Kind() == slog.KindString {
+		return value.String()
+	}
+	return sanitizeString(fmt.Sprint(value.Any()))
 }
 
 // Audit records a security-relevant state change. Audit lines use the same
-// structured JSON format as the application log and are emitted even when the
-// normal log level is Warn.
+// sanitized hanging-indent format as the application log and are emitted even
+// when the normal log level is Warn.
 func Audit(ctx context.Context, event string, args ...any) {
 	attrs := make([]any, 0, len(args)+2)
 	attrs = append(attrs, "event", event)
