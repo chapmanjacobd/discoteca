@@ -74,6 +74,7 @@ type Server struct {
 	ZimanticHost          string        `help:"Host of the externally managed zimantic"                                              default:"127.0.0.1"`
 	ZimanticPort          int           `help:"Port of the externally managed zimantic (0 disables zimantic; overrides kiwix-serve)" default:"0"`
 	TrustForwardedPrefix  bool          `help:"Trust X-Forwarded-Prefix from non-loopback peers"`
+	AllowedHosts          []string      `help:"Additional Host header hostnames allowed by browser requests (repeatable)"`
 	PublicDir             string        `help:"Override embedded web assets with local directory"`
 	BasePath              string        `help:"URL prefix when served behind a reverse proxy (for example /disco)"                   default:""`
 	Dev                   bool          `help:"Enable development mode (auto-reload)"`
@@ -292,5 +293,5 @@ func (c *Server) Mux() http.Handler {
 	mux.HandleFunc("/lib/", c.newLibHandler())
 	mux.Handle("/", c.newStaticHandler())
 
-	return c.withBasePath(mux)
+	return c.withSecurity(c.withBasePath(mux))
 }
