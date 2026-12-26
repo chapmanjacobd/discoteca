@@ -162,6 +162,12 @@ func (c *Server) streamRSVPVideo(
 
 	logging.Log.Info("Starting RSVP stream", "wpm", 250, "duration", duration)
 
+	release, err := c.acquireFFmpegSlot(r.Context())
+	if err != nil {
+		return
+	}
+	defer release()
+
 	cmd := exec.CommandContext(r.Context(), "ffmpeg", args...)
 	cmd.Stdout = w
 

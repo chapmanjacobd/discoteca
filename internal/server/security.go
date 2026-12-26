@@ -259,6 +259,10 @@ func (c *Server) withSecurity(next http.Handler) http.Handler {
 			return
 		}
 
+		if !c.applyRateLimit(w, r) {
+			return
+		}
+
 		if r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead && isJSONOrFormBody(r) {
 			if r.ContentLength > maxJSONRequestBodyBytes {
 				writeMiddlewareError(w, r, http.StatusRequestEntityTooLarge, "Request body too large")

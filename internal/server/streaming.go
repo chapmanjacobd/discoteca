@@ -161,6 +161,13 @@ func (w *transcodeResponseWriter) Write(p []byte) (int, error) {
 
 // runTranscodeCommand executes the ffmpeg command and handles errors
 func (c *Server) runTranscodeCommand(ctx context.Context, w http.ResponseWriter, path string, ffmpegArgs []string) {
+	release, err := c.acquireFFmpegSlot(ctx)
+	if err != nil {
+		http.Error(w, "Server busy: ffmpeg concurrency limit reached", http.StatusServiceUnavailable)
+		return
+	}
+	defer release()
+
 	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs...)
 	output := &transcodeResponseWriter{ResponseWriter: w}
 	cmd.Stdout = output
@@ -775,6 +782,11 @@ func (c *Server) tryServeSiblingCover(w http.ResponseWriter, path string) bool {
 // It retries at 85s if the frame is too dark. For audio, it tries to extract
 // embedded album art.
 func (c *Server) generateFallbackThumbnail(ctx context.Context, path, mediaType string) ([]byte, error) {
+	release, err := c.acquireFFmpegSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if mediaType == "video" {
 		// Seek into the video to avoid black intro frames. Short clips have no
 		// frame at 25s, so fall back to the first frame instead of returning 404.
@@ -1028,6 +1040,13 @@ func (c *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 
 	// Skip logging for segments to avoid spam
 	// logging.Log.Debug("HLS Segment", "index", index, "start", startTime)
+
+	release, err := c.acquireFFmpegSlot(r.Context())
+	if err != nil {
+		http.Error(w, "Server busy: ffmpeg concurrency limit reached", http.StatusServiceUnavailable)
+		return
+	}
+	defer release()
 
 	cmd := exec.CommandContext(
 		r.Context(),

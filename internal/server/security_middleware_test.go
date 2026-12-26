@@ -244,3 +244,98 @@ func TestCSRFCookieIsDoubleSubmitProtectedForBrowserRequests(t *testing.T) {
 		}
 	})
 }
+
+func TestRateLimitAppliesPerIPAndPerEndpointClass(t *testing.T) {
+	t.Run("browse limit returns 429 with Retry-After", func(t *testing.T) {
+		cmd := &server.Server{Host: "127.0.0.1", RateLimitPerMinute: 2}
+		defer cmd.Close()
+		handler := cmd.Mux()
+		for i := range 2 {
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/databases", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("request %d status = %d, want 200", i, w.Code)
+			}
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/databases", nil))
+		if w.Code != http.StatusTooManyRequests {
+			t.Fatalf("status = %d, want 429", w.Code)
+		}
+		if w.Header().Get("Retry-After") == "" {
+			t.Error("429 response missing Retry-After")
+		}
+	})
+
+	t.Run("health and streaming limits are separate", func(t *testing.T) {
+		cmd := &server.Server{
+			Host:                     "127.0.0.1",
+			RateLimitPerMinute:       10,
+			HealthRateLimitPerMinute: 1,
+			StreamRateLimitPerMinute: 1,
+		}
+		defer cmd.Close()
+		handler := cmd.Mux()
+
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/health", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("first health status = %d", w.Code)
+		}
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/health", nil))
+		if w.Code != http.StatusTooManyRequests {
+			t.Fatalf("second health status = %d, want 429", w.Code)
+		}
+
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/databases", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("browse request unaffected by health limit: got %d", w.Code)
+		}
+
+		for i := range 2 {
+			w = httptest.NewRecorder()
+			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/thumbnail?path=/x", nil))
+			if i == 0 && w.Code == http.StatusTooManyRequests {
+				t.Fatal("first stream request should not be rate limited")
+			}
+			if i == 1 && w.Code != http.StatusTooManyRequests {
+				t.Fatalf("second stream status = %d, want 429", w.Code)
+			}
+		}
+	})
+
+	t.Run("X-Forwarded-For is ignored unless proxy headers are trusted", func(t *testing.T) {
+		cmd := &server.Server{Host: "127.0.0.1", RateLimitPerMinute: 1}
+		defer cmd.Close()
+		handler := cmd.Mux()
+		for i := range 2 {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/databases", nil)
+			req.Header.Set("X-Forwarded-For", "203.0.113."+strings.Repeat("1", i+1))
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			if i == 1 && w.Code != http.StatusTooManyRequests {
+				t.Fatalf("spoofed X-Forwarded-For bypassed limit: status=%d", w.Code)
+			}
+		}
+
+		trusted := &server.Server{
+			Host:               "127.0.0.1",
+			RateLimitPerMinute: 1,
+			BehindProxy:        true,
+			TrustedProxy:       true,
+		}
+		defer trusted.Close()
+		trustedHandler := trusted.Mux()
+		for i, ip := range []string{"203.0.113.1", "203.0.113.2"} {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/databases", nil)
+			req.Header.Set("X-Forwarded-For", ip)
+			w := httptest.NewRecorder()
+			trustedHandler.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("trusted client %d status = %d: %s", i, w.Code, w.Body.String())
+			}
+		}
+	})
+}
