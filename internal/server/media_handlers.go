@@ -44,6 +44,7 @@ func (c *Server) HandlePlay(w http.ResponseWriter, r *http.Request) {
 
 	// Trigger local playback. The process must outlive this HTTP request:
 	// using r.Context() here would kill mpv as soon as the handler returns.
+	logging.Audit("media_play", "path", req.Path)
 	logging.Log.Info("Playing", "path", req.Path)
 	cmd := exec.CommandContext(context.WithoutCancel(r.Context()), "mpv", req.Path)
 	if err := cmd.Start(); err != nil {
@@ -106,6 +107,14 @@ func (c *Server) HandleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	affected, succeeded, failed, errs := c.markDeletedInAllDBs(r.Context(), req.Path, !req.Restore)
+	logging.Audit(
+		"media_delete",
+		"path", req.Path,
+		"restore", req.Restore,
+		"affected", affected,
+		"succeeded", succeeded,
+		"failed", failed,
+	)
 	sendWriteResult(
 		w,
 		writeResult{

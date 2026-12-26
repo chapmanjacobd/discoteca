@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 
+	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/uploader"
 )
 
@@ -96,6 +97,7 @@ func (c *Server) handleUploadRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	logging.Audit("upload_start", "filename", status.Filename, "database", dbPath)
 	sendJSON(w, http.StatusAccepted, status)
 }
 

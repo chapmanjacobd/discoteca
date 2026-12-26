@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/chapmanjacobd/discoteca/internal/downloader"
+	"github.com/chapmanjacobd/discoteca/internal/logging"
 )
 
 // HandleDownload starts a download (POST) or returns the current job (GET).
@@ -85,6 +86,7 @@ func (c *Server) handleDownloadStart(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	logging.Audit("download_start", "url", req.URL, "database", req.Database, "media_type", req.MediaType)
 	sendJSON(w, http.StatusAccepted, status)
 }
 
@@ -105,6 +107,7 @@ func (c *Server) HandleDownloadCancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c.downloadManager.Cancel()
+	logging.Audit("download_cancel")
 	status := c.downloadManager.Status()
 	if status == nil {
 		sendJSON(w, http.StatusOK, downloader.Status{

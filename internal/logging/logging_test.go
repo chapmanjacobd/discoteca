@@ -68,3 +68,23 @@ func TestStructuredLogRespectsLevel(t *testing.T) {
 		t.Fatalf("warn was not emitted: %q", buf.String())
 	}
 }
+
+func TestAuditWritesSanitizedJSONRegardlessOfNormalLevel(t *testing.T) {
+	var buf bytes.Buffer
+	previous := auditLogger
+	auditLogger = newSlogLogger(slog.LevelInfo, &buf)
+	t.Cleanup(func() { auditLogger = previous })
+
+	Audit("media_delete", "path", "ok\nforged", "token", "secret-value")
+
+	record := decodeLogLine(t, strings.TrimSpace(buf.String()))
+	if record["msg"] != "audit" || record["event"] != "media_delete" {
+		t.Errorf("audit record = %#v", record)
+	}
+	if record["path"] != "ok forged" {
+		t.Errorf("path = %q, want sanitized", record["path"])
+	}
+	if record["token"] != "[redacted]" {
+		t.Errorf("token = %v, want [redacted]", record["token"])
+	}
+}

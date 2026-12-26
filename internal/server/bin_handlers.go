@@ -426,6 +426,7 @@ func (c *Server) HandleEmptyBin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := c.emptyBinDelete(r.Context(), paths)
+	logging.Audit("empty_bin", "deleted", result.Deleted, "failed", result.Failed, "skipped", result.Skipped)
 	logging.Log.Info("Bin emptied", "files_removed", result.Deleted, "failed", result.Failed, "skipped", result.Skipped)
 
 	status := http.StatusOK

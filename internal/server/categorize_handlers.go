@@ -98,6 +98,7 @@ func (c *Server) HandleCategorizeDeleteCategory(w http.ResponseWriter, r *http.R
 			return res.RowsAffected()
 		},
 	)
+	logging.Audit("category_delete", "category", category, "affected", affected)
 	sendWriteResult(
 		w,
 		writeResult{status: http.StatusOK, affected: affected, succeeded: succeeded, failed: failed, errs: errs},
@@ -139,6 +140,7 @@ func (c *Server) HandleCategorizeKeyword(w http.ResponseWriter, r *http.Request)
 				return res.RowsAffected()
 			},
 		)
+		logging.Audit("keyword_delete", "category", req.Category, "keyword", req.Keyword, "affected", affected)
 		sendWriteResult(
 			w,
 			writeResult{status: http.StatusOK, affected: affected, succeeded: succeeded, failed: failed, errs: errs},
@@ -175,6 +177,7 @@ func (c *Server) HandleCategorizeKeyword(w http.ResponseWriter, r *http.Request)
 			return res.RowsAffected()
 		},
 	)
+	logging.Audit("keyword_add", "category", req.Category, "keyword", req.Keyword, "affected", affected)
 	sendWriteResult(
 		w,
 		writeResult{status: http.StatusOK, affected: affected, succeeded: succeeded, failed: failed, errs: errs},
@@ -394,6 +397,7 @@ func (c *Server) HandleCategorizeApply(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	logging.Audit("categorize_apply", "updated", count, "failed", failed)
 	status := http.StatusOK
 	if failed > 0 {
 		if count == 0 {

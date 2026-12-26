@@ -255,6 +255,7 @@ func (c *Server) withSecurity(next http.Handler) http.Handler {
 
 		if c.Host != "" && !c.hostAllowed(r.Host) {
 			logging.Log.Warn("Rejected request with disallowed Host header", "request_id", requestID, "host", r.Host)
+			logging.Audit("host_rejected", "request_id", requestID, "host", r.Host)
 			writeMiddlewareError(w, r, http.StatusForbidden, "Host not allowed")
 			return
 		}
@@ -275,12 +276,14 @@ func (c *Server) withSecurity(next http.Handler) http.Handler {
 		if !isSafeMethod(r.Method) {
 			if crossOrigin {
 				logging.Log.Warn("Rejected cross-origin request", "request_id", requestID, "reason", reason, "host", r.Host)
+				logging.Audit("cross_origin_rejected", "request_id", requestID, "reason", reason, "host", r.Host)
 				writeMiddlewareError(w, r, http.StatusForbidden, "Cross-origin request rejected")
 				return
 			}
 			_, cookieErr := r.Cookie(csrfCookieName)
 			if (isBrowser || cookieErr == nil) && !validateCSRFToken(r) {
 				logging.Log.Warn("Rejected request with invalid CSRF token", "request_id", requestID, "path", r.URL.Path)
+				logging.Audit("csrf_rejected", "request_id", requestID, "path", r.URL.Path)
 				writeMiddlewareError(w, r, http.StatusForbidden, "CSRF validation failed")
 				return
 			}
