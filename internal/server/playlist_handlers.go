@@ -83,7 +83,7 @@ func (c *Server) handlePostPlaylist(w http.ResponseWriter, r *http.Request) {
 			return 1, nil
 		},
 	)
-	logging.Audit("playlist_create", "title", req.Title, "affected", affected)
+	logging.Audit(r.Context(), "playlist_create", "title", req.Title, "affected", affected)
 	sendWriteResult(
 		w,
 		writeResult{status: http.StatusCreated, affected: affected, succeeded: succeeded, failed: failed, errs: errs},
@@ -129,7 +129,7 @@ func (c *Server) handleDeletePlaylist(w http.ResponseWriter, r *http.Request) {
 			return deleted, nil
 		},
 	)
-	logging.Audit("playlist_delete", "title", title, "affected", affected)
+	logging.Audit(r.Context(), "playlist_delete", "title", title, "affected", affected)
 	sendWriteResult(
 		w,
 		writeResult{status: http.StatusOK, affected: affected, succeeded: succeeded, failed: failed, errs: errs},

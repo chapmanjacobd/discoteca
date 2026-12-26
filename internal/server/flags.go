@@ -568,6 +568,8 @@ func (c *Server) ParseFlags(r *http.Request) models.GlobalFlags {
 	return flags
 }
 
+const invalidDatabaseFilterMessage = "Invalid database filter: database not in allowed list"
+
 // filterDatabases validates and filters the requested databases against the server's allowed list
 // Returns an error if any requested database is not in the allowed list
 func (c *Server) filterDatabases(requested []string) ([]string, error) {

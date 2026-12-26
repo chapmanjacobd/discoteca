@@ -366,7 +366,7 @@ func (c *Server) convertSubtitleToVTT(ctx context.Context, path, streamIndex str
 }
 
 func (c *Server) readSubtitleFileLimited(path string) ([]byte, error) {
-	file, validated, err := c.openMediaFile(path, false)
+	file, validated, err := c.openMediaFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -394,55 +394,11 @@ func writeSanitizedSubtitleResponse(w http.ResponseWriter, content []byte) {
 	_, _ = w.Write([]byte(sanitized))
 }
 
-func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Query().Get("path")
-	if path == "" {
-		http.Error(w, "Path required", http.StatusBadRequest)
-		return
-	}
-
-	logging.Log.Debug("handleSubtitles request", "path", path, "index", r.URL.Query().Get("index"))
-
-	// Verify path or siblings and check subtitle_count for optimization
-	found, hasSubtitles := c.checkPathInDB(r.Context(), path)
-	if !found {
-		http.Error(w, "Access denied", http.StatusForbidden)
-		return
-	}
-
-	if !fileutil.FileExists(path) {
-		logging.Log.Warn("File not found on disk", "path", path)
-		http.Error(w, "File not found", http.StatusNotFound)
-		return
-	}
-
-	ext := strings.ToLower(filepath.Ext(path))
-	streamIndex := r.URL.Query().Get("index")
-	requestedExt := r.URL.Query().Get("ext")
-
-	// If it's a media container but no index is specified, try to find an external sidecar
-	if streamIndex == "" && isContainerWithSidecarSupport(ext) {
-		resolvedPath, resolvedExt, err := c.resolveSidecarSubtitle(path, requestedExt, hasSubtitles)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		path = resolvedPath
-		ext = resolvedExt
-	}
-
-	if ext == ".idx" {
-		subPath, err := c.validateVobSubFiles(path)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		if _, err := c.validateMediaPath(subPath, false); err != nil {
-			http.Error(w, "Subtitle not found", mediaPathErrorStatus(err))
-			return
-		}
-	}
-
+func (c *Server) serveSubtitleResponse(
+	w http.ResponseWriter,
+	r *http.Request,
+	path, ext, streamIndex string,
+) {
 	validated, err := c.validateMediaPath(path, false)
 	if err != nil {
 		status := mediaPathErrorStatus(err)
@@ -453,7 +409,6 @@ func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Subtitle not found", status)
 		return
 	}
-	resolvedPath := validated.resolved
 	if validated.info.Size() > maxSubtitleBytes {
 		logging.Log.Warn("Subtitle file exceeds maximum size", "path", path, "size", validated.info.Size())
 		http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
@@ -476,7 +431,7 @@ func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	output, err := c.convertSubtitleToVTT(r.Context(), resolvedPath, streamIndex)
+	output, err := c.convertSubtitleToVTT(r.Context(), validated.resolved, streamIndex)
 	if errors.Is(err, errSubtitleTooLarge) {
 		logging.Log.Warn("Converted subtitle exceeds maximum size", "path", path)
 		http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
@@ -486,8 +441,54 @@ func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unplayable: subtitle conversion failed", http.StatusUnsupportedMediaType)
 		return
 	}
-
 	writeSanitizedSubtitleResponse(w, output)
+}
+
+func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Query().Get("path")
+	if path == "" {
+		http.Error(w, "Path required", http.StatusBadRequest)
+		return
+	}
+
+	logging.Log.Debug("handleSubtitles request", "path", path, "index", r.URL.Query().Get("index"))
+	found, hasSubtitles := c.checkPathInDB(r.Context(), path)
+	if !found {
+		http.Error(w, "Access denied", http.StatusForbidden)
+		return
+	}
+	if !fileutil.FileExists(path) {
+		logging.Log.Warn("File not found on disk", "path", path)
+		http.Error(w, "File not found", http.StatusNotFound)
+		return
+	}
+
+	ext := strings.ToLower(filepath.Ext(path))
+	streamIndex := r.URL.Query().Get("index")
+	requestedExt := r.URL.Query().Get("ext")
+
+	if streamIndex == "" && isContainerWithSidecarSupport(ext) {
+		resolvedPath, resolvedExt, err := c.resolveSidecarSubtitle(path, requestedExt, hasSubtitles)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		path = resolvedPath
+		ext = resolvedExt
+	}
+
+	if ext == ".idx" {
+		subPath, err := c.validateVobSubFiles(path)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		if _, err := c.validateMediaPath(subPath, false); err != nil {
+			http.Error(w, "Subtitle not found", mediaPathErrorStatus(err))
+			return
+		}
+	}
+	c.serveSubtitleResponse(w, r, path, ext, streamIndex)
 }
 
 // generatePDFThumbnail generates a thumbnail for PDF files using pdftoppm or fallback
@@ -706,7 +707,7 @@ func (c *Server) writeThumbnailResponse(w http.ResponseWriter, data []byte, cont
 
 // tryServeSmallImage serves the original file if it is small enough to be used directly as a thumbnail
 func (c *Server) tryServeSmallImage(w http.ResponseWriter, path string) bool {
-	file, validated, err := c.openMediaFile(path, false)
+	file, validated, err := c.openMediaFile(path)
 	if err != nil {
 		return false
 	}
@@ -760,7 +761,7 @@ func (c *Server) tryServeSiblingCover(w http.ResponseWriter, path string) bool {
 	if cover == "" {
 		return false
 	}
-	file, validated, err := c.openMediaFile(cover, false)
+	file, validated, err := c.openMediaFile(cover)
 	if err != nil || validated.info.IsDir() || validated.info.Size() > 10*1024*1024 {
 		if file != nil {
 			_ = file.Close()
@@ -877,9 +878,9 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 	ext := strings.ToLower(filepath.Ext(resolvedPath))
 	switch ext {
 	case ".pdf":
-		thumb, contentType, err := c.generatePDFThumbnail(r.Context(), resolvedPath)
-		if err != nil {
-			logging.Log.Warn("PDF thumbnail generation failed", "path", path, "error", err)
+		thumb, contentType, genErr := c.generatePDFThumbnail(r.Context(), resolvedPath)
+		if genErr != nil {
+			logging.Log.Warn("PDF thumbnail generation failed", "path", path, "error", genErr)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -892,9 +893,9 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case ".epub":
-		thumb, contentType, err := c.generateEpubThumbnail(resolvedPath)
-		if err != nil {
-			logging.Log.Warn("EPUB thumbnail generation failed", "path", path, "error", err)
+		thumb, contentType, genErr := c.generateEpubThumbnail(resolvedPath)
+		if genErr != nil {
+			logging.Log.Warn("EPUB thumbnail generation failed", "path", path, "error", genErr)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -930,7 +931,7 @@ func (c *Server) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 func (c *Server) HandleHLSPlaylist(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
 	if path == "" {
-		http.Error(w, "Path Required", http.StatusBadRequest)
+		http.Error(w, "Path required", http.StatusBadRequest)
 		return
 	}
 	if err := validateFilesystemPath(path); err != nil {
@@ -1008,7 +1009,7 @@ func (c *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	startTime := float64(index * HlsSegmentDuration)
 
 	// Check if we have ffmpeg
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
+	if _, lookErr := exec.LookPath("ffmpeg"); lookErr != nil {
 		http.Error(w, "ffmpeg not found", http.StatusServiceUnavailable)
 		return
 	}
@@ -1021,12 +1022,12 @@ func (c *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	for _, dbPath := range c.Databases {
 		_ = c.execDB(r.Context(), dbPath, func(ctx context.Context, sqlDB *sql.DB) error {
 			queries := database.New(sqlDB)
-			dbMedia, err := queries.GetMediaByPathExact(ctx, path)
-			if err == nil {
+			dbMedia, dbErr := queries.GetMediaByPathExact(ctx, path)
+			if dbErr == nil {
 				m = dbMedia.ToModel()
 				found = true
 			}
-			return err
+			return dbErr
 		})
 		if found {
 			break

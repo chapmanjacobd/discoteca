@@ -57,8 +57,8 @@ func validateBoundedInt(name string, value, minValue, maxValue int) error {
 	return nil
 }
 
-func (c *Server) validateConfig() error {
-	for _, dbPath := range c.Databases {
+func validateDatabasePaths(databases []string) error {
+	for _, dbPath := range databases {
 		if strings.TrimSpace(dbPath) == "" {
 			return errors.New("database path must not be empty")
 		}
@@ -70,62 +70,65 @@ func (c *Server) validateConfig() error {
 			return fmt.Errorf("database %q is a directory", dbPath)
 		}
 	}
+	return nil
+}
 
-	if err := validateHostBinding(c.Host); err != nil {
-		return err
-	}
-	if err := validateBoundedInt("port", c.Port, 1, 65535); err != nil {
-		return err
-	}
-	if err := validateBoundedInt("max-concurrent-searches", c.MaxConcurrentSearches, 0, maxConcurrentSearches); err != nil {
-		return err
-	}
-	if err := validateBoundedInt("max-concurrent-ffmpeg", c.MaxConcurrentFFmpeg, 0, maxConcurrentFFmpegJobs); err != nil {
-		return err
-	}
-	if err := validateBoundedInt("max-limit", c.MaxLimit, 0, maxConfiguredResultLimit); err != nil {
-		return err
-	}
-	if err := validateBoundedInt("db-cache-mb", c.DBCacheMB, 0, maxDBCacheMegabytes); err != nil {
-		return err
-	}
-	for _, limit := range []struct {
+func validateBoundedSettings(c *Server) error {
+	bounds := []struct {
 		name  string
 		value int
+		min   int
+		max   int
 	}{
-		{"rate-limit-per-minute", c.RateLimitPerMinute},
-		{"stream-rate-limit-per-minute", c.StreamRateLimitPerMinute},
-		{"health-rate-limit-per-minute", c.HealthRateLimitPerMinute},
-	} {
-		if err := validateBoundedInt(limit.name, limit.value, 0, maxRequestsPerMinuteLimit); err != nil {
+		{"port", c.Port, 1, 65535},
+		{"max-concurrent-searches", c.MaxConcurrentSearches, 0, maxConcurrentSearches},
+		{"max-concurrent-ffmpeg", c.MaxConcurrentFfmpeg, 0, maxConcurrentFFmpegJobs},
+		{"max-limit", c.MaxLimit, 0, maxConfiguredResultLimit},
+		{"db-cache-mb", c.DBCacheMB, 0, maxDBCacheMegabytes},
+		{"rate-limit-per-minute", c.RateLimitPerMinute, 0, maxRequestsPerMinuteLimit},
+		{"stream-rate-limit-per-minute", c.StreamRateLimitPerMinute, 0, maxRequestsPerMinuteLimit},
+		{"health-rate-limit-per-minute", c.HealthRateLimitPerMinute, 0, maxRequestsPerMinuteLimit},
+	}
+	for _, bound := range bounds {
+		if err := validateBoundedInt(bound.name, bound.value, bound.min, bound.max); err != nil {
 			return err
 		}
 	}
 	if c.SearchTimeout < 0 || c.SearchTimeout > maxSearchTimeout {
 		return fmt.Errorf("--search-timeout must be between 0 and %s (got %s)", maxSearchTimeout, c.SearchTimeout)
 	}
+	return nil
+}
+
+func validateProxySettings(c *Server) error {
 	if c.BehindProxy && !c.TrustedProxy {
 		return errors.New("--behind-proxy requires --trusted-proxy")
 	}
 	if c.TrustedProxy && !c.BehindProxy {
 		return errors.New("--trusted-proxy requires --behind-proxy")
 	}
-	if err := c.validateKiwixConfig(); err != nil {
-		return err
+	return nil
+}
+
+func validateOptionalDirectory(flagName, path string) error {
+	if path == "" {
+		return nil
 	}
-	if err := c.validateZimanticConfig(); err != nil {
-		return err
-	}
-	if c.PublicDir != "" {
-		info, err := os.Stat(c.PublicDir)
-		if err != nil {
-			return fmt.Errorf("--public-dir %q is not accessible: %w", c.PublicDir, err)
+	info, err := os.Stat(path)
+	if err != nil {
+		if flagName == "--upload-dir" && os.IsNotExist(err) {
+			return nil
 		}
-		if !info.IsDir() {
-			return fmt.Errorf("--public-dir %q is not a directory", c.PublicDir)
-		}
+		return fmt.Errorf("%s %q is not accessible: %w", flagName, path, err)
 	}
-	for _, root := range c.MediaRoots {
+	if !info.IsDir() {
+		return fmt.Errorf("%s %q is not a directory", flagName, path)
+	}
+	return nil
+}
+
+func validateMediaRoots(roots []string) error {
+	for _, root := range roots {
 		if strings.TrimSpace(root) == "" {
 			return errors.New("--media-roots entries must not be empty")
 		}
@@ -137,12 +140,35 @@ func (c *Server) validateConfig() error {
 			return fmt.Errorf("--media-roots entry %q is not a directory", root)
 		}
 	}
-	if c.UploadDir != "" {
-		if info, err := os.Stat(c.UploadDir); err == nil && !info.IsDir() {
-			return fmt.Errorf("--upload-dir %q is not a directory", c.UploadDir)
-		}
-	}
 	return nil
+}
+
+func (c *Server) validateConfig() error {
+	if err := validateDatabasePaths(c.Databases); err != nil {
+		return err
+	}
+	if err := validateHostBinding(c.Host); err != nil {
+		return err
+	}
+	if err := validateBoundedSettings(c); err != nil {
+		return err
+	}
+	if err := validateProxySettings(c); err != nil {
+		return err
+	}
+	if err := c.validateKiwixConfig(); err != nil {
+		return err
+	}
+	if err := c.validateZimanticConfig(); err != nil {
+		return err
+	}
+	if err := validateOptionalDirectory("--public-dir", c.PublicDir); err != nil {
+		return err
+	}
+	if err := validateMediaRoots(c.MediaRoots); err != nil {
+		return err
+	}
+	return validateOptionalDirectory("--upload-dir", c.UploadDir)
 }
 
 func availableDiskBytes(path string) (uint64, bool) {
@@ -188,7 +214,7 @@ func (c *Server) logStartupInfo() {
 		"upload_enabled", c.UploadDir != "",
 		"download_dir", c.DownloadDir,
 		"max_concurrent_searches", c.MaxConcurrentSearches,
-		"max_concurrent_ffmpeg", c.MaxConcurrentFFmpeg,
+		"max_concurrent_ffmpeg", c.MaxConcurrentFfmpeg,
 		"search_timeout", c.SearchTimeout.String(),
 		"rate_limit_per_minute", c.RateLimitPerMinute,
 		"stream_rate_limit_per_minute", c.StreamRateLimitPerMinute,
@@ -199,7 +225,8 @@ func (c *Server) logStartupInfo() {
 		if !c.ReadOnly {
 			logging.Log.Warn(
 				"Server is reachable from non-loopback hosts with write operations enabled; use --read-only on untrusted networks",
-				"host", c.Host,
+				"host",
+				c.Host,
 			)
 		} else {
 			logging.Log.Info("Server is reachable from non-loopback hosts in read-only mode", "host", c.Host)

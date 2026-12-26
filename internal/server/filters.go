@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -324,7 +323,7 @@ func (c *Server) HandleFilterBins(w http.ResponseWriter, r *http.Request) {
 
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	c.applySearchMode(r.Context(), &flags, dbs)

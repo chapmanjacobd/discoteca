@@ -16,7 +16,7 @@ import (
 
 const (
 	csrfCookieName  = "disco_csrf"
-	csrfHeaderName  = "X-CSRF-Token"
+	csrfHeaderName  = "X-Csrf-Token"
 	requestIDHeader = "X-Request-ID"
 
 	maxRequestURLLength     = 8192
@@ -51,6 +51,7 @@ var securityHeaderValues = map[string]string{
 
 type requestLogResponseWriter struct {
 	http.ResponseWriter
+
 	status int
 	bytes  int64
 }
@@ -136,10 +137,11 @@ func (c *Server) hostAllowed(rawHost string) bool {
 	if ip := net.ParseIP(host); ip != nil {
 		return true
 	}
-	if configured := strings.Trim(strings.TrimSpace(c.Host), "[]"); configured != "" && configured != "0.0.0.0" && configured != "::" {
-		if strings.EqualFold(lowerHost, strings.ToLower(configured)) {
-			return true
-		}
+	configured := strings.Trim(strings.TrimSpace(c.Host), "[]")
+	if configured != "" && configured != "0.0.0.0" && configured != "::" &&
+		strings.EqualFold(lowerHost, strings.ToLower(configured)) {
+
+		return true
 	}
 	for _, allowed := range c.AllowedHosts {
 		allowed = strings.TrimSpace(allowed)
@@ -164,7 +166,7 @@ func sameOriginHost(rawURL, requestHost string) bool {
 	return strings.EqualFold(parsed.Host, requestHost)
 }
 
-func browserRequestDetails(r *http.Request) (isBrowser bool, crossOrigin bool, reason string) {
+func browserRequestDetails(r *http.Request) (isBrowser, crossOrigin bool, reason string) {
 	if origin := r.Header.Get("Origin"); origin != "" {
 		isBrowser = true
 		if !sameOriginHost(origin, r.Host) {
@@ -212,12 +214,24 @@ func (c *Server) ensureCSRFCookie(w http.ResponseWriter, r *http.Request) {
 	if token == "" {
 		return
 	}
+	secure := r.TLS != nil
+	if !secure && c.BehindProxy && c.TrustedProxy {
+		if proto := strings.TrimSpace(
+			strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0],
+		); strings.EqualFold(
+			proto,
+			"https",
+		) {
+
+			secure = true
+		}
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     csrfCookieName,
 		Value:    token,
 		Path:     "/",
 		SameSite: http.SameSiteStrictMode,
-		Secure:   r.TLS != nil,
+		Secure:   secure,
 	})
 }
 
@@ -255,7 +269,7 @@ func (c *Server) withSecurity(next http.Handler) http.Handler {
 
 		if c.Host != "" && !c.hostAllowed(r.Host) {
 			logging.Log.Warn("Rejected request with disallowed Host header", "request_id", requestID, "host", r.Host)
-			logging.Audit("host_rejected", "request_id", requestID, "host", r.Host)
+			logging.Audit(r.Context(), "host_rejected", "request_id", requestID, "host", r.Host)
 			writeMiddlewareError(w, r, http.StatusForbidden, "Host not allowed")
 			return
 		}
@@ -275,15 +289,38 @@ func (c *Server) withSecurity(next http.Handler) http.Handler {
 		isBrowser, crossOrigin, reason := browserRequestDetails(r)
 		if !isSafeMethod(r.Method) {
 			if crossOrigin {
-				logging.Log.Warn("Rejected cross-origin request", "request_id", requestID, "reason", reason, "host", r.Host)
-				logging.Audit("cross_origin_rejected", "request_id", requestID, "reason", reason, "host", r.Host)
+				logging.Log.Warn(
+					"Rejected cross-origin request",
+					"request_id",
+					requestID,
+					"reason",
+					reason,
+					"host",
+					r.Host,
+				)
+				logging.Audit(
+					r.Context(),
+					"cross_origin_rejected",
+					"request_id",
+					requestID,
+					"reason",
+					reason,
+					"host",
+					r.Host,
+				)
 				writeMiddlewareError(w, r, http.StatusForbidden, "Cross-origin request rejected")
 				return
 			}
 			_, cookieErr := r.Cookie(csrfCookieName)
 			if (isBrowser || cookieErr == nil) && !validateCSRFToken(r) {
-				logging.Log.Warn("Rejected request with invalid CSRF token", "request_id", requestID, "path", r.URL.Path)
-				logging.Audit("csrf_rejected", "request_id", requestID, "path", r.URL.Path)
+				logging.Log.Warn(
+					"Rejected request with invalid CSRF token",
+					"request_id",
+					requestID,
+					"path",
+					r.URL.Path,
+				)
+				logging.Audit(r.Context(), "csrf_rejected", "request_id", requestID, "path", r.URL.Path)
 				writeMiddlewareError(w, r, http.StatusForbidden, "CSRF validation failed")
 				return
 			}

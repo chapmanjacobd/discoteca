@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -19,7 +18,7 @@ func (c *Server) HandleLs(w http.ResponseWriter, r *http.Request) {
 	}
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 

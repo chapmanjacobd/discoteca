@@ -54,7 +54,7 @@ func (c *Server) metadataDetailsDatabases(w http.ResponseWriter, dbPath string) 
 	}
 	filtered, err := c.filterDatabases([]string{dbPath})
 	if err != nil {
-		sendError(w, http.StatusBadRequest, fmt.Sprintf("Invalid database filter: %v", err))
+		sendError(w, http.StatusBadRequest, invalidDatabaseFilterMessage)
 		return nil, false
 	}
 	return filtered, true

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -36,7 +37,7 @@ func normalizeRequestPath(raw string) (string, error) {
 	for range maxPathDecodePasses {
 		next, err := url.PathUnescape(decoded)
 		if err != nil {
-			return "", fmt.Errorf("%w: %v", errInvalidPathEncoding, err)
+			return "", fmt.Errorf("%w: %w", errInvalidPathEncoding, err)
 		}
 		if next == decoded {
 			break
@@ -52,10 +53,8 @@ func normalizeRequestPath(raw string) (string, error) {
 			return "", errUnsafePathChars
 		}
 	}
-	for _, segment := range strings.Split(normalized, "/") {
-		if segment == ".." {
-			return "", errPathTraversal
-		}
+	if slices.Contains(strings.Split(normalized, "/"), "..") {
+		return "", errPathTraversal
 	}
 	return normalized, nil
 }
@@ -73,10 +72,8 @@ func validateFilesystemPath(value string) error {
 		}
 	}
 	normalized := strings.ReplaceAll(value, "\\", "/")
-	for _, segment := range strings.Split(normalized, "/") {
-		if segment == ".." {
-			return errPathTraversal
-		}
+	if slices.Contains(strings.Split(normalized, "/"), "..") {
+		return errPathTraversal
 	}
 	return nil
 }
@@ -95,8 +92,11 @@ func filepathIsAbs(value string) bool {
 	if strings.HasPrefix(value, "/") {
 		return true
 	}
+	if len(value) < 2 || value[1] != ':' {
+		return false
+	}
 	// Windows drive-letter absolute path (C:\ or C:/).
-	return len(value) >= 2 && value[1] == ':' && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= 'a' && value[0] <= 'z'))
+	return (value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= 'a' && value[0] <= 'z')
 }
 
 func mediaPathErrorStatus(err error) int {

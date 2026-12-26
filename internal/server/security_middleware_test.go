@@ -159,7 +159,7 @@ func TestCSRFCookieIsDoubleSubmitProtectedForBrowserRequests(t *testing.T) {
 		t.Error("CSRF cookie must be readable by the frontend")
 	}
 
-	newBrowserPost := func(origin string, token string) *http.Request {
+	newBrowserPost := func(origin, token string) *http.Request {
 		req := httptest.NewRequest(
 			http.MethodPost,
 			"http://127.0.0.1:5555/api/rate",
@@ -170,7 +170,7 @@ func TestCSRFCookieIsDoubleSubmitProtectedForBrowserRequests(t *testing.T) {
 			req.Header.Set("Origin", origin)
 		}
 		if token != "" {
-			req.Header.Set("X-CSRF-Token", token)
+			req.Header.Set("X-Csrf-Token", token)
 		}
 		req.AddCookie(cookie)
 		return req
@@ -296,7 +296,10 @@ func TestRateLimitAppliesPerIPAndPerEndpointClass(t *testing.T) {
 
 		for i := range 2 {
 			w = httptest.NewRecorder()
-			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/thumbnail?path=/x", nil))
+			handler.ServeHTTP(
+				w,
+				httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5555/api/thumbnail?path=/x", nil),
+			)
 			if i == 0 && w.Code == http.StatusTooManyRequests {
 				t.Fatal("first stream request should not be rate limited")
 			}

@@ -13,7 +13,10 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 )
 
-const defaultMaxRateLimitEntries = 10000
+const (
+	defaultMaxRateLimitEntries = 10000
+	rateLimitWindow            = time.Minute
+)
 
 type rateBucket struct {
 	count    int
@@ -36,12 +39,9 @@ type rateLimiter struct {
 	now        func() time.Time
 }
 
-func newRateLimiter(limit int, window time.Duration, maxEntries int, now func() time.Time) *rateLimiter {
+func newRateLimiter(limit, maxEntries int, now func() time.Time) *rateLimiter {
 	if limit <= 0 {
 		return nil
-	}
-	if window <= 0 {
-		window = time.Minute
 	}
 	if maxEntries <= 0 {
 		maxEntries = defaultMaxRateLimitEntries
@@ -51,7 +51,7 @@ func newRateLimiter(limit int, window time.Duration, maxEntries int, now func() 
 	}
 	return &rateLimiter{
 		limit:      limit,
-		window:     window,
+		window:     rateLimitWindow,
 		maxEntries: maxEntries,
 		entries:    make(map[string]*rateBucket),
 		now:        now,
@@ -91,10 +91,7 @@ func (l *rateLimiter) allow(key string) rateLimitDecision {
 	}
 	bucket.lastSeen = now
 	if bucket.count >= l.limit {
-		retryAfter := int(math.Ceil(bucket.reset.Sub(now).Seconds()))
-		if retryAfter < 1 {
-			retryAfter = 1
-		}
+		retryAfter := max(1, int(math.Ceil(bucket.reset.Sub(now).Seconds())))
 		return rateLimitDecision{Allowed: false, RetryAfter: retryAfter}
 	}
 	bucket.count++
@@ -103,9 +100,9 @@ func (l *rateLimiter) allow(key string) rateLimitDecision {
 
 func (c *Server) initRateLimiters() {
 	c.limitersOnce.Do(func() {
-		c.browseLimiter = newRateLimiter(c.RateLimitPerMinute, time.Minute, defaultMaxRateLimitEntries, nil)
-		c.streamLimiter = newRateLimiter(c.StreamRateLimitPerMinute, time.Minute, defaultMaxRateLimitEntries, nil)
-		c.healthLimiter = newRateLimiter(c.HealthRateLimitPerMinute, time.Minute, defaultMaxRateLimitEntries, nil)
+		c.browseLimiter = newRateLimiter(c.RateLimitPerMinute, defaultMaxRateLimitEntries, nil)
+		c.streamLimiter = newRateLimiter(c.StreamRateLimitPerMinute, defaultMaxRateLimitEntries, nil)
+		c.healthLimiter = newRateLimiter(c.HealthRateLimitPerMinute, defaultMaxRateLimitEntries, nil)
 	})
 }
 
@@ -156,18 +153,15 @@ func (c *Server) applyRateLimit(w http.ResponseWriter, r *http.Request) bool {
 	decision := limiter.allow(c.clientIP(r))
 	if decision.Allowed {
 		if decision.Remaining != math.MaxInt {
-			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limiter.limit))
-			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(decision.Remaining))
+			w.Header().Set("X-Ratelimit-Limit", strconv.Itoa(limiter.limit))
+			w.Header().Set("X-Ratelimit-Remaining", strconv.Itoa(decision.Remaining))
 		}
 		return true
 	}
-	retryAfter := decision.RetryAfter
-	if retryAfter < 1 {
-		retryAfter = 1
-	}
+	retryAfter := max(1, decision.RetryAfter)
 	w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-	w.Header().Set("X-RateLimit-Limit", strconv.Itoa(limiter.limit))
-	w.Header().Set("X-RateLimit-Remaining", "0")
+	w.Header().Set("X-Ratelimit-Limit", strconv.Itoa(limiter.limit))
+	w.Header().Set("X-Ratelimit-Remaining", "0")
 	logging.Log.Warn("Rate limit exceeded", "ip", c.clientIP(r), "path", r.URL.Path)
 	writeMiddlewareError(w, r, http.StatusTooManyRequests, "Rate Limit Exceeded - Too Many Requests")
 	return false
@@ -175,8 +169,8 @@ func (c *Server) applyRateLimit(w http.ResponseWriter, r *http.Request) bool {
 
 func (c *Server) ffmpegSemaphore() chan struct{} {
 	c.ffmpegSemOnce.Do(func() {
-		if c.MaxConcurrentFFmpeg > 0 {
-			c.ffmpegSem = make(chan struct{}, c.MaxConcurrentFFmpeg)
+		if c.MaxConcurrentFfmpeg > 0 {
+			c.ffmpegSem = make(chan struct{}, c.MaxConcurrentFfmpeg)
 		}
 	})
 	return c.ffmpegSem

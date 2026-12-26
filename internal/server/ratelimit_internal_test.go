@@ -9,7 +9,7 @@ import (
 
 func TestRateLimiterWindowAndCapacity(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	limiter := newRateLimiter(2, time.Minute, 2, func() time.Time { return now })
+	limiter := newRateLimiter(2, 2, func() time.Time { return now })
 
 	for i := range 2 {
 		if decision := limiter.allow("a"); !decision.Allowed {
@@ -34,15 +34,15 @@ func TestRateLimiterWindowAndCapacity(t *testing.T) {
 }
 
 func TestFFmpegConcurrencySemaphore(t *testing.T) {
-	cmd := &Server{MaxConcurrentFFmpeg: 1}
+	cmd := &Server{MaxConcurrentFfmpeg: 1}
 	release, err := cmd.acquireFFmpegSlot(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := cmd.acquireFFmpegSlot(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("second slot acquisition error = %v, want deadline exceeded", err)
+	if _, acquireErr := cmd.acquireFFmpegSlot(ctx); !errors.Is(acquireErr, context.DeadlineExceeded) {
+		t.Fatalf("second slot acquisition error = %v, want deadline exceeded", acquireErr)
 	}
 	release()
 	secondRelease, err := cmd.acquireFFmpegSlot(context.Background())

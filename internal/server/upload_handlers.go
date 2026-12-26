@@ -63,7 +63,7 @@ func (c *Server) handleUploadRequest(w http.ResponseWriter, r *http.Request) {
 	dbPath, err := c.uploadDatabase(r)
 	if err != nil {
 		logging.Log.Warn("Rejected upload for unknown database", "error", err)
-		sendError(w, http.StatusBadRequest, "Invalid database filter")
+		sendError(w, http.StatusBadRequest, invalidDatabaseFilterMessage)
 		return
 	}
 
@@ -99,7 +99,7 @@ func (c *Server) handleUploadRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	logging.Audit("upload_start", "filename", status.Filename, "database", dbPath)
+	logging.Audit(r.Context(), "upload_start", "filename", status.Filename, "database", dbPath)
 	sendJSON(w, http.StatusAccepted, status)
 }
 

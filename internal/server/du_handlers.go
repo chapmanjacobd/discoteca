@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -33,7 +32,7 @@ func (c *Server) HandleDU(w http.ResponseWriter, r *http.Request) {
 
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -276,7 +275,7 @@ func (c *Server) HandleEpisodes(w http.ResponseWriter, r *http.Request) {
 
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	c.applySearchMode(r.Context(), &flags, dbs)

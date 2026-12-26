@@ -67,7 +67,7 @@ func (c *Server) handleDownloadStart(w http.ResponseWriter, r *http.Request) {
 		dbs, err := c.filterDatabases([]string{req.Database})
 		if err != nil {
 			logging.Log.Warn("Rejected download for unknown database", "database", req.Database)
-			sendError(w, http.StatusBadRequest, "Invalid database filter")
+			sendError(w, http.StatusBadRequest, invalidDatabaseFilterMessage)
 			return
 		}
 		req.Database = dbs[0]
@@ -88,7 +88,7 @@ func (c *Server) handleDownloadStart(w http.ResponseWriter, r *http.Request) {
 		sendError(w, http.StatusBadRequest, "Download request is invalid")
 		return
 	}
-	logging.Audit("download_start", "url", req.URL, "database", req.Database, "media_type", req.MediaType)
+	logging.Audit(r.Context(), "download_start", "url", req.URL, "database", req.Database, "media_type", req.MediaType)
 	sendJSON(w, http.StatusAccepted, status)
 }
 
@@ -109,7 +109,7 @@ func (c *Server) HandleDownloadCancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c.downloadManager.Cancel()
-	logging.Audit("download_cancel")
+	logging.Audit(r.Context(), "download_cancel")
 	status := c.downloadManager.Status()
 	if status == nil {
 		sendJSON(w, http.StatusOK, downloader.Status{

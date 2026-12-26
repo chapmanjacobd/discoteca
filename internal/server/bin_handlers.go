@@ -20,46 +20,36 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/query"
 )
 
-func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
-	path := r.URL.Query().Get("path")
-	dbParam := r.URL.Query().Get("db")
-
+func (c *Server) lookupRawMedia(
+	ctx context.Context,
+	path, dbParam string,
+) (models.Media, int, string) {
 	if path == "" {
-		http.Error(w, "Path Required", http.StatusBadRequest)
-		return
+		return models.Media{}, http.StatusBadRequest, "Path required"
 	}
 	if err := validateFilesystemPath(path); err != nil {
 		logging.Log.Warn("Access denied: invalid path", "path", path, "error", err)
-		http.Error(w, "Invalid path", mediaPathErrorStatus(err))
-		return
+		return models.Media{}, mediaPathErrorStatus(err), "Invalid path"
 	}
-
 	if c.isPathBlocklisted(path) {
 		logging.Log.Warn("Access denied: path is blocklisted", "path", path)
-		http.Error(w, "Access denied: sensitive path", http.StatusForbidden)
-		return
+		return models.Media{}, http.StatusForbidden, "Access denied: sensitive path"
 	}
 
-	// Validate database if provided
 	dbs := c.Databases
 	if dbParam != "" {
-		var err error
-		dbs, err = c.filterDatabases([]string{dbParam})
+		filtered, err := c.filterDatabases([]string{dbParam})
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
-			return
+			return models.Media{}, http.StatusBadRequest, invalidDatabaseFilterMessage
 		}
+		dbs = filtered
 	}
 
 	logging.Log.Debug("handleRaw request", "path", path)
-
 	var m models.Media
 	found := false
-
-	localPath := path
-
 	for _, dbPath := range dbs {
-		_ = c.execDB(r.Context(), dbPath, func(ctx context.Context, sqlDB *sql.DB) error {
+		_ = c.execDB(ctx, dbPath, func(ctx context.Context, sqlDB *sql.DB) error {
 			queries := database.New(sqlDB)
 			dbMedia, err := queries.GetMediaByPathExact(ctx, path)
 			if err == nil {
@@ -72,14 +62,24 @@ func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-
 	if !found {
 		logging.Log.Warn("Access denied: file not in database", "path", path)
-		http.Error(w, "Media not found in database", http.StatusNotFound)
+		return models.Media{}, http.StatusNotFound, "Media not found in database"
+	}
+	return m, 0, ""
+}
+
+func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
+	path := r.URL.Query().Get("path")
+	dbParam := r.URL.Query().Get("db")
+
+	m, errorStatus, errorMessage := c.lookupRawMedia(r.Context(), path, dbParam)
+	if errorStatus != 0 {
+		http.Error(w, errorMessage, errorStatus)
 		return
 	}
 
-	validated, err := c.validateMediaPath(localPath, false)
+	validated, err := c.validateMediaPath(path, false)
 	if err != nil {
 		status := mediaPathErrorStatus(err)
 		if status == http.StatusForbidden {
@@ -91,7 +91,7 @@ func (c *Server) HandleRaw(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "File not found", status)
 		return
 	}
-	localPath = validated.resolved
+	localPath := validated.resolved
 
 	strategy := media.GetTranscodeStrategy(m)
 	logging.Log.Debug(
@@ -144,7 +144,7 @@ func (c *Server) HandleTrash(w http.ResponseWriter, r *http.Request) {
 
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	c.applySearchMode(r.Context(), &flags, dbs)
@@ -352,6 +352,61 @@ func (c *Server) deleteRowsForPaths(ctx context.Context, dbPath string, paths []
 	})
 }
 
+type emptyBinSelection struct {
+	paths   []string
+	invalid int
+	status  int
+	message string
+}
+
+func (c *Server) selectRequestedTrashPaths(ctx context.Context, requested []string) emptyBinSelection {
+	selection := emptyBinSelection{}
+	seen := make(map[string]bool, len(requested))
+	for _, p := range requested {
+		if err := validateFilesystemPath(p); err != nil {
+			selection.status = mediaPathErrorStatus(err)
+			selection.message = "Invalid path"
+			return selection
+		}
+		if c.isPathBlocklisted(p) {
+			selection.status = http.StatusForbidden
+			selection.message = "Access denied: sensitive path"
+			return selection
+		}
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		if !c.pathIsTrashed(ctx, p) {
+			selection.invalid++
+			continue
+		}
+		selection.paths = append(selection.paths, p)
+	}
+	return selection
+}
+
+func (c *Server) allTrashPaths(ctx context.Context) ([]string, error) {
+	flags := c.GetGlobalFlags()
+	flags.OnlyDeleted = true
+	flags.HideDeleted = false
+	flags.All = true
+	media, err := query.MediaQuery(ctx, c.Databases, flags)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(media))
+	paths := make([]string, 0, len(media))
+	for _, m := range media {
+		if c.isPathBlocklisted(m.Path) || seen[m.Path] {
+			continue
+		}
+		seen[m.Path] = true
+		paths = append(paths, m.Path)
+	}
+	return paths, nil
+}
+
 func (c *Server) HandleEmptyBin(w http.ResponseWriter, r *http.Request) {
 	if c.ReadOnly {
 		http.Error(w, "Read-only mode", http.StatusForbidden)
@@ -372,61 +427,40 @@ func (c *Server) HandleEmptyBin(w http.ResponseWriter, r *http.Request) {
 
 	var paths []string
 	if len(req.Paths) > 0 {
-		seen := make(map[string]bool, len(req.Paths))
-		invalid := 0
-		for _, p := range req.Paths {
-			if err := validateFilesystemPath(p); err != nil {
-				http.Error(w, "Invalid path", mediaPathErrorStatus(err))
-				return
-			}
-			if c.isPathBlocklisted(p) {
-				http.Error(w, "Access denied: sensitive path", http.StatusForbidden)
-				return
-			}
-			if seen[p] {
-				continue
-			}
-			seen[p] = true
-			if !c.pathIsTrashed(r.Context(), p) {
-				invalid++
-				continue
-			}
-			paths = append(paths, p)
+		selection := c.selectRequestedTrashPaths(r.Context(), req.Paths)
+		if selection.status != 0 {
+			http.Error(w, selection.message, selection.status)
+			return
 		}
-		if invalid > 0 {
+		if selection.invalid > 0 {
 			sendJSON(w, http.StatusBadRequest, EmptyBinResult{
-				Skipped: invalid,
+				Skipped: selection.invalid,
 				Error:   "one or more paths are not in the trash of a configured database",
 			})
 			return
 		}
+		paths = selection.paths
 	} else {
-		// Fallback: delete everything in trash if no paths were provided.
-		flags := c.GetGlobalFlags()
-		flags.OnlyDeleted = true
-		flags.HideDeleted = false
-		flags.All = true
-
-		media, err := query.MediaQuery(r.Context(), c.Databases, flags)
+		var err error
+		paths, err = c.allTrashPaths(r.Context())
 		if err != nil {
 			logging.Log.Error("Trash query failed", "error", err)
 			http.Error(w, "Query failed", http.StatusInternalServerError)
 			return
 		}
-		seen := make(map[string]bool, len(media))
-		for _, m := range media {
-			if c.isPathBlocklisted(m.Path) {
-				continue
-			}
-			if !seen[m.Path] {
-				seen[m.Path] = true
-				paths = append(paths, m.Path)
-			}
-		}
 	}
 
 	result := c.emptyBinDelete(r.Context(), paths)
-	logging.Audit("empty_bin", "deleted", result.Deleted, "failed", result.Failed, "skipped", result.Skipped)
+	logging.Audit(
+		r.Context(),
+		"empty_bin",
+		"deleted",
+		result.Deleted,
+		"failed",
+		result.Failed,
+		"skipped",
+		result.Skipped,
+	)
 	logging.Log.Info("Bin emptied", "files_removed", result.Deleted, "failed", result.Failed, "skipped", result.Skipped)
 
 	status := http.StatusOK

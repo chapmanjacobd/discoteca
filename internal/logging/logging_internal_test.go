@@ -2,6 +2,7 @@ package logging
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"strings"
@@ -72,10 +73,10 @@ func TestStructuredLogRespectsLevel(t *testing.T) {
 func TestAuditWritesSanitizedJSONRegardlessOfNormalLevel(t *testing.T) {
 	var buf bytes.Buffer
 	previous := auditLogger
-	auditLogger = newSlogLogger(slog.LevelInfo, &buf)
+	auditLogger = newLogger(slog.LevelInfo, &buf)
 	t.Cleanup(func() { auditLogger = previous })
 
-	Audit("media_delete", "path", "ok\nforged", "token", "secret-value")
+	Audit(context.Background(), "media_delete", "path", "ok\nforged", "token", "secret-value")
 
 	record := decodeLogLine(t, strings.TrimSpace(buf.String()))
 	if record["msg"] != "audit" || record["event"] != "media_delete" {

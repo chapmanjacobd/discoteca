@@ -69,30 +69,30 @@ type Server struct {
 
 	UploadDir string `help:"Upload directory (enables uploads)" default:""`
 
-	KiwixHost                string        `help:"Host of the externally managed kiwix-serve"                                           default:"127.0.0.1"`
-	KiwixPort                int           `help:"Port of the externally managed kiwix-serve (0 disables kiwix-serve)"                  default:"8181"`
-	ZimanticHost             string        `help:"Host of the externally managed zimantic"                                              default:"127.0.0.1"`
-	ZimanticPort             int           `help:"Port of the externally managed zimantic (0 disables zimantic; overrides kiwix-serve)" default:"0"`
+	KiwixHost                string        `help:"Host of the externally managed kiwix-serve"                                                                default:"127.0.0.1"`
+	KiwixPort                int           `help:"Port of the externally managed kiwix-serve (0 disables kiwix-serve)"                                       default:"8181"`
+	ZimanticHost             string        `help:"Host of the externally managed zimantic"                                                                   default:"127.0.0.1"`
+	ZimanticPort             int           `help:"Port of the externally managed zimantic (0 disables zimantic; overrides kiwix-serve)"                      default:"0"`
 	TrustForwardedPrefix     bool          `help:"Trust X-Forwarded-Prefix from non-loopback peers"`
 	AllowedHosts             []string      `help:"Additional Host header hostnames allowed by browser requests (repeatable)"`
 	MediaRoots               []string      `help:"Restrict served files to these directories (repeatable; default allows any path in a configured database)"`
 	PublicDir                string        `help:"Override embedded web assets with local directory"`
-	BasePath                 string        `help:"URL prefix when served behind a reverse proxy (for example /disco)"                   default:""`
+	BasePath                 string        `help:"URL prefix when served behind a reverse proxy (for example /disco)"                                        default:""`
 	Dev                      bool          `help:"Enable development mode (auto-reload)"`
 	ReadOnly                 bool          `help:"Disable write operations (progress tracking, playlist modifications, deletions)"`
 	Validate                 bool          `help:"Validate server configuration and exit"`
 	NoBrowser                bool          `help:"Don't open browser on startup"`
-	SearchTimeout            time.Duration `help:"Timeout for a single /api/query search"                                               default:"15s"`
-	MaxConcurrentSearches    int           `help:"Maximum concurrent /api/query searches (0 = unlimited)"                               default:"4"`
-	MaxConcurrentFFmpeg      int           `help:"Maximum concurrent ffmpeg transcode/thumbnail/RSVP jobs (0 = unlimited)"              default:"2"`
-	MaxLimit                 int           `help:"Maximum number of results a client may request per database (0 = unlimited)"          default:"1000"`
-	DBCacheMB                int           `help:"SQLite page cache size in MiB per connection"                                         default:"256"`
-	RateLimitPerMinute       int           `help:"Per-IP request limit for API/UI requests (0 disables)"                                default:"6000"`
-	StreamRateLimitPerMinute int           `help:"Per-IP request limit for streaming endpoints (0 disables)"                            default:"6000"`
-	HealthRateLimitPerMinute int           `help:"Per-IP request limit for /health (0 disables)"                                        default:"120"`
+	SearchTimeout            time.Duration `help:"Timeout for a single /api/query search"                                                                    default:"15s"`
+	MaxConcurrentSearches    int           `help:"Maximum concurrent /api/query searches (0 = unlimited)"                                                    default:"4"`
+	MaxConcurrentFfmpeg      int           `help:"Maximum concurrent ffmpeg transcode/thumbnail/RSVP jobs (0 = unlimited)"                                   default:"2"`
+	MaxLimit                 int           `help:"Maximum number of results a client may request per database (0 = unlimited)"                               default:"1000"`
+	DBCacheMB                int           `help:"SQLite page cache size in MiB per connection"                                                              default:"256"`
+	RateLimitPerMinute       int           `help:"Per-IP request limit for API/UI requests (0 disables)"                                                     default:"6000"`
+	StreamRateLimitPerMinute int           `help:"Per-IP request limit for streaming endpoints (0 disables)"                                                 default:"6000"`
+	HealthRateLimitPerMinute int           `help:"Per-IP request limit for /health (0 disables)"                                                             default:"120"`
 	BehindProxy              bool          `help:"Trust X-Forwarded-For from a reverse proxy (requires --trusted-proxy)"`
 	TrustedProxy             bool          `help:"Trust X-Forwarded-For when --behind-proxy is also set"`
-	ApplicationStartTime     int64         `                                                                                                                kong:"-"`
+	ApplicationStartTime     int64         `                                                                                                                                     kong:"-"`
 	thumbnailCache           sync.Map
 	dbCache                  sync.Map
 	searchSem                chan struct{}

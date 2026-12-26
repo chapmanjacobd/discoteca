@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"sort"
@@ -44,7 +43,7 @@ func (c *Server) HandleQuery(w http.ResponseWriter, r *http.Request) {
 
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	c.applySearchMode(ctx, &flags, dbs)

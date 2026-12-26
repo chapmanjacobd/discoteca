@@ -19,6 +19,7 @@ const maxLogAttributeLength = 512
 // Logger is the structured logging interface used throughout the application.
 type Logger interface {
 	Info(msg string, args ...any)
+	InfoContext(ctx context.Context, msg string, args ...any)
 	Debug(msg string, args ...any)
 	Warn(msg string, args ...any)
 	Error(msg string, args ...any)
@@ -29,7 +30,7 @@ type Logger interface {
 var Log Logger = newLogger(slog.LevelWarn, os.Stderr)
 
 // auditLogger always records audit events regardless of the CLI verbosity.
-var auditLogger = newSlogLogger(slog.LevelInfo, os.Stderr)
+var auditLogger Logger = newLogger(slog.LevelInfo, os.Stderr)
 
 // SetupLogging configures the process-wide logger for the given verbosity.
 func SetupLogging(verbosity int) {
@@ -63,11 +64,11 @@ func newSlogLogger(level slog.Level, w io.Writer) *slog.Logger {
 // Audit records a security-relevant state change. Audit lines use the same
 // structured JSON format as the application log and are emitted even when the
 // normal log level is Warn.
-func Audit(event string, args ...any) {
+func Audit(ctx context.Context, event string, args ...any) {
 	attrs := make([]any, 0, len(args)+2)
 	attrs = append(attrs, "event", event)
 	attrs = append(attrs, args...)
-	auditLogger.Log(context.Background(), slog.LevelInfo, "audit", attrs...)
+	auditLogger.InfoContext(ctx, "audit", attrs...)
 }
 
 func sanitizeAttr(_ []string, attr slog.Attr) slog.Attr {
@@ -82,6 +83,8 @@ func sanitizeAttr(_ []string, attr slog.Attr) slog.Attr {
 		if err, ok := attr.Value.Any().(error); ok {
 			return slog.String(attr.Key, sanitizeString(err.Error()))
 		}
+	case slog.KindBool, slog.KindDuration, slog.KindFloat64, slog.KindInt64,
+		slog.KindTime, slog.KindUint64, slog.KindGroup, slog.KindLogValuer:
 	}
 	return attr
 }
@@ -129,6 +132,10 @@ func (l *slogLogger) Info(msg string, args ...any) {
 	l.Logger.Info(msg, args...)
 }
 
+func (l *slogLogger) InfoContext(ctx context.Context, msg string, args ...any) {
+	l.Logger.InfoContext(ctx, msg, args...)
+}
+
 func (l *slogLogger) Debug(msg string, args ...any) {
 	l.Logger.Debug(msg, args...)
 }
@@ -143,10 +150,4 @@ func (l *slogLogger) Error(msg string, args ...any) {
 
 func (l *slogLogger) With(args ...any) Logger {
 	return &slogLogger{l.Logger.With(args...)}
-}
-
-// SanitizeForLog exposes the attribute sanitizer for callers that build
-// structured values outside the slog pipeline.
-func SanitizeForLog(value string) string {
-	return sanitizeString(value)
 }

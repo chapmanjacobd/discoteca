@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -34,7 +33,7 @@ func (c *Server) HandleMetadata(w http.ResponseWriter, r *http.Request) {
 	if dbPath != "" {
 		filtered, err := c.filterDatabases([]string{dbPath})
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+			http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 			return
 		}
 		dbs = filtered
@@ -176,7 +175,7 @@ func (c *Server) HandleCategories(w http.ResponseWriter, r *http.Request) {
 	}
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -219,7 +218,7 @@ func (c *Server) handleCommonStats(
 	}
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 
@@ -287,7 +286,7 @@ func (c *Server) HandleRatings(w http.ResponseWriter, r *http.Request) {
 	}
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 

@@ -125,7 +125,7 @@ func (c *Server) streamRSVPVideo(
 	defer os.RemoveAll(tmpDir)
 
 	assPath := filepath.Join(tmpDir, "subtitles.ass")
-	if err := os.WriteFile(assPath, []byte(assContent), 0o644); err != nil {
+	if writeErr := os.WriteFile(assPath, []byte(assContent), 0o644); writeErr != nil {
 		http.Error(w, "Failed to write subtitles", http.StatusInternalServerError)
 		return
 	}

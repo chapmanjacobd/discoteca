@@ -72,18 +72,13 @@ func (c *Server) countLinksWithinRoots(target os.FileInfo, roots []string) (uint
 	var count uint64
 	for _, root := range roots {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return nil
-			}
-			if d.IsDir() {
-				return nil
-			}
-			info, err := d.Info()
-			if err != nil {
-				return nil
-			}
-			if os.SameFile(info, target) {
-				count++
+			if walkErr == nil {
+				if d.IsDir() {
+					return nil
+				}
+				if info, infoErr := d.Info(); infoErr == nil && os.SameFile(info, target) {
+					count++
+				}
 			}
 			return nil
 		})
@@ -176,31 +171,31 @@ func openFileChecked(
 	return file, postInfo, nil
 }
 
-func (c *Server) openMediaFile(requested string, allowDir bool) (*os.File, mediaPathInfo, error) {
-	validated, err := c.validateMediaPath(requested, allowDir)
+func (c *Server) openMediaFile(requested string) (*os.File, mediaPathInfo, error) {
+	validated, err := c.validateMediaPath(requested, false)
 	if err != nil {
 		return nil, mediaPathInfo{}, err
 	}
 	if validated.root != "" && validated.resolved != validated.root {
-		rootHandle, err := os.OpenRoot(validated.root)
-		if err != nil {
-			return nil, mediaPathInfo{}, err
+		rootHandle, rootErr := os.OpenRoot(validated.root)
+		if rootErr != nil {
+			return nil, mediaPathInfo{}, rootErr
 		}
 		defer func() { _ = rootHandle.Close() }()
-		rel, err := filepath.Rel(validated.root, validated.resolved)
-		if err != nil {
-			return nil, mediaPathInfo{}, err
+		rel, relErr := filepath.Rel(validated.root, validated.resolved)
+		if relErr != nil {
+			return nil, mediaPathInfo{}, relErr
 		}
-		file, postInfo, err := openFileChecked(rel, validated.info, rootHandle.Open, allowDir)
-		if err != nil {
-			return nil, mediaPathInfo{}, err
+		file, postInfo, openErr := openFileChecked(rel, validated.info, rootHandle.Open, false)
+		if openErr != nil {
+			return nil, mediaPathInfo{}, openErr
 		}
 		validated.info = postInfo
 		return file, validated, nil
 	}
-	file, postInfo, err := openFileChecked(validated.resolved, validated.info, os.Open, allowDir)
-	if err != nil {
-		return nil, mediaPathInfo{}, err
+	file, postInfo, openErr := openFileChecked(validated.resolved, validated.info, os.Open, false)
+	if openErr != nil {
+		return nil, mediaPathInfo{}, openErr
 	}
 	validated.info = postInfo
 	return file, validated, nil
@@ -211,7 +206,7 @@ func serveOpenedFile(w http.ResponseWriter, r *http.Request, file *os.File, info
 }
 
 func serveMediaFile(c *Server, w http.ResponseWriter, r *http.Request, requested string) error {
-	file, validated, err := c.openMediaFile(requested, false)
+	file, validated, err := c.openMediaFile(requested)
 	if err != nil {
 		return err
 	}

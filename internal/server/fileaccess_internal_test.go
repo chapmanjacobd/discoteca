@@ -92,8 +92,8 @@ func TestOpenFileCheckedDetectsTOCTOUSwap(t *testing.T) {
 
 	opener := func(target string) (*os.File, error) {
 		// Simulate another process replacing the validated file just before open.
-		if err := os.Rename(replacement, target); err != nil {
-			return nil, err
+		if renameErr := os.Rename(replacement, target); renameErr != nil {
+			return nil, renameErr
 		}
 		return os.Open(target)
 	}

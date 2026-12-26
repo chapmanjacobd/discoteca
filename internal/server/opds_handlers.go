@@ -522,7 +522,7 @@ func (c *Server) handleOPDSSearch(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, flags.ValidationError, http.StatusBadRequest)
 			return
 		}
-		http.Error(w, "Invalid database filter", http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	limit, offset, err := parseOPDSPagination(r)
@@ -747,7 +747,7 @@ func (c *Server) handleOPDSFolders(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, flags.ValidationError, http.StatusBadRequest)
 			return
 		}
-		http.Error(w, "Invalid database filter", http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	limit, offset, err := parseOPDSPagination(r)
@@ -924,7 +924,7 @@ func (c *Server) handleOPDSCategories(w http.ResponseWriter, r *http.Request) {
 	}
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, "Invalid database filter", http.StatusBadRequest)
+		http.Error(w, invalidDatabaseFilterMessage, http.StatusBadRequest)
 		return
 	}
 	limit, offset, err := parseOPDSPagination(r)
