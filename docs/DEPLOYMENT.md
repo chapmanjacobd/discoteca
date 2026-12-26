@@ -76,11 +76,20 @@ All flags apply to the `serve` subcommand.
 |---|---|---|
 | `--host` | `127.0.0.1` | Listen address. Use `0.0.0.0` to accept connections from other hosts. |
 | `--port` | `5555` | Listen port. |
+| `--media-roots` | off | Restrict served files to these directories (repeatable). Resolved symlinks and hard links escaping the roots are rejected. |
+| `--allowed-hosts` | off | Additional hostnames accepted in the `Host` header (repeatable). Loopback names and IP literals are always accepted. |
 | `--upload-dir` | off | Enable one-file multipart uploads into this directory; uploaded files are imported automatically. |
 | `--search-timeout` | `15s` | Upper bound for one `/api/query` request, including waiting for a search slot. |
 | `--max-concurrent-searches` | `4` | Concurrent `/api/query` searches. Extra requests wait, then receive `503` when the timeout expires. Use `0` to disable the limit. |
+| `--max-concurrent-ffmpeg` | `2` | Concurrent ffmpeg transcode, HLS segment, thumbnail, and RSVP jobs. Use `0` to disable the limit. |
 | `--max-limit` | `1000` | Largest `limit` a client may request per database. Negative limits and offsets are ignored. |
 | `--db-cache-mb` | `256` | SQLite page cache per connection. Lower it to roughly `32`-`64` on a 1 GB host. |
+| `--rate-limit-per-minute` | `6000` | Per-IP limit for API/UI requests. Use `0` to disable. |
+| `--stream-rate-limit-per-minute` | `6000` | Per-IP limit for streaming, subtitle, thumbnail, and document endpoints. Use `0` to disable. |
+| `--health-rate-limit-per-minute` | `120` | Per-IP limit for `/health`. Use `0` to disable. |
+| `--behind-proxy` | off | Trust `X-Forwarded-For`/`X-Forwarded-Proto` from a reverse proxy; requires `--trusted-proxy`. |
+| `--trusted-proxy` | off | Required companion flag for `--behind-proxy`. |
+| `--validate` | off | Validate configuration and exit without listening. |
 | `--read-only` | off | Disable progress updates, playlist changes, and deletions. |
 | `--no-browser` | off | Required for headless deployments. |
 | `--kiwix-host` | `127.0.0.1` | Host of the externally managed `kiwix-serve`. |
@@ -88,6 +97,11 @@ All flags apply to the `serve` subcommand.
 | `--zimantic-host` | `127.0.0.1` | Host of the externally managed `zimantic`. |
 | `--zimantic-port` | `0` | Port of the externally managed `zimantic`. A positive value selects `zimantic` and overrides `kiwix-serve`. |
 | `--trust-forwarded-prefix` | off | Trust `X-Forwarded-Prefix` even when the peer is not loopback. |
+
+Run `disco serve library.db --validate` as a preflight check before restarting a
+service. `serve` refuses invalid hosts, ports, rate limits, search/ffmpeg
+concurrency bounds, proxy flag combinations, missing database/media-root
+directories, and invalid Kiwix/Zimantic ports.
 
 Memory is dominated by the databases, the unbounded thumbnail cache, and any
 `ffmpeg` transcodes. Measure the service rather than guessing:
@@ -133,6 +147,18 @@ There is no application-level authentication. The listen address is the access
 control: the default loopback bind accepts only local clients, and binding to
 `0.0.0.0` exposes the UI to every reachable client. If the server is reachable
 from an untrusted network, authenticate at the reverse proxy.
+
+Browser state-changing requests are protected against cross-site requests:
+mutating API calls require the `X-CSRF-Token` header matching the `disco_csrf`
+cookie, and cross-origin `Origin`/`Sec-Fetch-Site`/`Referer` headers are
+rejected. Responses include CSP, nosniff, frame, COOP/CORP, and referrer
+headers. Mutating JSON bodies are capped at 1 MiB, URLs at 8 KiB, and subtitle
+responses at 10 MiB; subtitle content is sanitized before delivery. Served
+files are resolved before opening, opened once and identity-checked to avoid
+TOCTOU swaps, and sensitive paths remain blocklisted even through symlinks.
+Per-IP rate limits, ffmpeg concurrency limits, and request IDs are applied by
+the server middleware. Use `--media-roots` when serving library files to
+confine file access to explicit directories.
 
 ## External ZIM server
 

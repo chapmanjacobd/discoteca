@@ -3908,6 +3908,10 @@ Flags:
         Port of the externally managed zimantic (0 disables zimantic; overrides kiwix-serve)
   --trust-forwarded-prefix
         Trust X-Forwarded-Prefix from non-loopback peers
+  --allowed-hosts
+        Additional Host header hostnames allowed by browser requests (repeatable)
+  --media-roots
+        Restrict served files to these directories (repeatable; default allows any path in a configured database)
   --public-dir
         Override embedded web assets with local directory
   --base-path
@@ -3916,16 +3920,30 @@ Flags:
         Enable development mode (auto-reload)
   --read-only
         Disable write operations (progress tracking, playlist modifications, deletions)
+  --validate
+        Validate server configuration and exit
   --no-browser
         Don't open browser on startup
   --search-timeout
         Timeout for a single /api/query search
   --max-concurrent-searches
         Maximum concurrent /api/query searches (0 = unlimited)
+  --max-concurrent-ffmpeg
+        Maximum concurrent ffmpeg transcode/thumbnail/RSVP jobs (0 = unlimited)
   --max-limit
         Maximum number of results a client may request per database (0 = unlimited)
   --db-cache-mb
         SQLite page cache size in MiB per connection
+  --rate-limit-per-minute
+        Per-IP request limit for API/UI requests (0 disables)
+  --stream-rate-limit-per-minute
+        Per-IP request limit for streaming endpoints (0 disables)
+  --health-rate-limit-per-minute
+        Per-IP request limit for /health (0 disables)
+  --behind-proxy
+        Trust X-Forwarded-For from a reverse proxy (requires --trusted-proxy)
+  --trusted-proxy
+        Trust X-Forwarded-For when --behind-proxy is also set
 ```
 
 </details>
