@@ -4,14 +4,17 @@ package logging
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/chapmanjacobd/discoteca/internal/db"
 )
+
+const maxLogAttributeLength = 512
 
 // Logger is the structured logging interface used throughout the application.
 type Logger interface {
@@ -23,7 +26,10 @@ type Logger interface {
 }
 
 // Log is the process-wide logger. It is replaced by [SetupLogging].
-var Log Logger = newLogger(slog.LevelWarn)
+var Log Logger = newLogger(slog.LevelWarn, os.Stderr)
+
+// auditLogger always records audit events regardless of the CLI verbosity.
+var auditLogger = newSlogLogger(slog.LevelInfo, os.Stderr)
 
 // SetupLogging configures the process-wide logger for the given verbosity.
 func SetupLogging(verbosity int) {
@@ -39,52 +45,79 @@ func SetupLogging(verbosity int) {
 		level = slog.LevelWarn
 	}
 
-	Log = newLogger(level)
+	Log = newLogger(level, os.Stderr)
 }
 
-func newLogger(level slog.Level) Logger {
-	handler := &plainHandler{
-		level: level,
-		out:   os.Stderr,
-	}
-	return &slogLogger{slog.New(handler)}
+func newLogger(level slog.Level, w io.Writer) Logger {
+	return &slogLogger{newSlogLogger(level, w)}
 }
 
-// plainHandler implements [slog.Handler] with plain output.
-type plainHandler struct {
-	level slog.Level
-	out   io.Writer
-	attrs []slog.Attr
-}
-
-func (h *plainHandler) Enabled(_ context.Context, level slog.Level) bool {
-	return level >= h.level
-}
-
-func (h *plainHandler) Handle(_ context.Context, r slog.Record) error {
-	var msg strings.Builder
-	msg.WriteString(r.Message)
-	for _, a := range h.attrs {
-		fmt.Fprintf(&msg, "\n    %s=%v", a.Key, a.Value.Any())
-	}
-	r.Attrs(func(a slog.Attr) bool {
-		fmt.Fprintf(&msg, "\n    %s=%v", a.Key, a.Value.Any())
-		return true
+func newSlogLogger(level slog.Level, w io.Writer) *slog.Logger {
+	handler := slog.NewJSONHandler(w, &slog.HandlerOptions{
+		Level:       level,
+		ReplaceAttr: sanitizeAttr,
 	})
-	_, err := fmt.Fprintln(h.out, msg.String())
-	return err
+	return slog.New(handler)
 }
 
-func (h *plainHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &plainHandler{
-		level: h.level,
-		out:   h.out,
-		attrs: append(h.attrs, attrs...),
+// Audit records a security-relevant state change. Audit lines use the same
+// structured JSON format as the application log and are emitted even when the
+// normal log level is Warn.
+func Audit(event string, args ...any) {
+	attrs := make([]any, 0, len(args)+2)
+	attrs = append(attrs, "event", event)
+	attrs = append(attrs, args...)
+	auditLogger.Log(context.Background(), slog.LevelInfo, "audit", attrs...)
+}
+
+func sanitizeAttr(_ []string, attr slog.Attr) slog.Attr {
+	if isSensitiveKey(attr.Key) {
+		return slog.String(attr.Key, "[redacted]")
 	}
+
+	switch attr.Value.Kind() {
+	case slog.KindString:
+		return slog.String(attr.Key, sanitizeString(attr.Value.String()))
+	case slog.KindAny:
+		if err, ok := attr.Value.Any().(error); ok {
+			return slog.String(attr.Key, sanitizeString(err.Error()))
+		}
+	}
+	return attr
 }
 
-func (h *plainHandler) WithGroup(_ string) slog.Handler {
-	return h
+func isSensitiveKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	normalized = strings.NewReplacer("-", "_", ".", "_").Replace(normalized)
+	for _, marker := range []string{
+		"password", "secret", "token", "authorization", "cookie",
+		"api_key", "apikey", "credential",
+	} {
+		if strings.Contains(normalized, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeString(value string) string {
+	var b strings.Builder
+	b.Grow(min(len(value), maxLogAttributeLength))
+	count := 0
+	for _, r := range value {
+		if count >= maxLogAttributeLength {
+			break
+		}
+		if r == utf8.RuneError || unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			r = ' '
+		}
+		b.WriteRune(r)
+		count++
+	}
+	if len(value) > maxLogAttributeLength {
+		return b.String() + "...(truncated)"
+	}
+	return b.String()
 }
 
 // slogLogger wraps [slog.Logger] and implements Logger interface.
@@ -110,4 +143,10 @@ func (l *slogLogger) Error(msg string, args ...any) {
 
 func (l *slogLogger) With(args ...any) Logger {
 	return &slogLogger{l.Logger.With(args...)}
+}
+
+// SanitizeForLog exposes the attribute sanitizer for callers that build
+// structured values outside the slog pipeline.
+func SanitizeForLog(value string) string {
+	return sanitizeString(value)
 }
