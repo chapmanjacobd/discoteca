@@ -543,7 +543,7 @@ func (c *Server) handleOPDSSearch(w http.ResponseWriter, r *http.Request) {
 	media, err := query.MediaQuery(r.Context(), dbs, flags)
 	if err != nil {
 		logging.Log.Error("OPDS search query failed", "error", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Query failed", http.StatusInternalServerError)
 		return
 	}
 	total, err := query.MediaQueryCount(r.Context(), dbs, flags)
@@ -780,7 +780,7 @@ func (c *Server) handleOPDSFolders(w http.ResponseWriter, r *http.Request) {
 	media, err := query.MediaQuery(r.Context(), dbs, flags)
 	if err != nil {
 		logging.Log.Error("OPDS folder query failed", "path", folderPath, "error", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Query failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -924,7 +924,7 @@ func (c *Server) handleOPDSCategories(w http.ResponseWriter, r *http.Request) {
 	}
 	dbs, err := c.getDBs(flags)
 	if err != nil {
-		http.Error(w, fmt.Sprintf("Invalid database filter: %v", err), http.StatusBadRequest)
+		http.Error(w, "Invalid database filter", http.StatusBadRequest)
 		return
 	}
 	limit, offset, err := parseOPDSPagination(r)

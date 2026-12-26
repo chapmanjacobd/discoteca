@@ -176,7 +176,7 @@ func (c *Server) runTranscodeCommand(ctx context.Context, w http.ResponseWriter,
 
 	if err := cmd.Start(); err != nil {
 		logging.Log.Error("Failed to start ffmpeg", "path", path, "error", err)
-		http.Error(w, fmt.Sprintf("Unplayable: ffmpeg failed to start: %v", err), http.StatusUnsupportedMediaType)
+		http.Error(w, "Unplayable: transcode failed", http.StatusUnsupportedMediaType)
 		return
 	}
 
@@ -192,7 +192,7 @@ func (c *Server) runTranscodeCommand(ctx context.Context, w http.ResponseWriter,
 				strings.TrimSpace(stderr.String()),
 			)
 			if output.bytesWritten == 0 {
-				http.Error(w, fmt.Sprintf("Unplayable: ffmpeg failed: %v", err), http.StatusUnsupportedMediaType)
+				http.Error(w, "Unplayable: transcode failed", http.StatusUnsupportedMediaType)
 			}
 		} else {
 			logging.Log.Debug("ffmpeg finished (client disconnected)", "path", path)

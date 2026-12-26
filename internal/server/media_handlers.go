@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chapmanjacobd/discoteca/internal/fileutil"
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/models"
 )
@@ -35,9 +34,9 @@ func (c *Server) HandlePlay(w http.ResponseWriter, r *http.Request) {
 			sendError(w, http.StatusForbidden, "Media not found in database")
 			return
 		}
-		if !fileutil.FileExists(req.Path) {
+		if _, err := c.validateMediaPath(req.Path, false); err != nil {
 			// Playback is a probe, not a library action: do not mutate the DB.
-			sendError(w, http.StatusNotFound, "File not found")
+			sendError(w, mediaPathErrorStatus(err), "File not found")
 			return
 		}
 	}
@@ -49,7 +48,7 @@ func (c *Server) HandlePlay(w http.ResponseWriter, r *http.Request) {
 	cmd := exec.CommandContext(context.WithoutCancel(r.Context()), "mpv", req.Path)
 	if err := cmd.Start(); err != nil {
 		logging.Log.Error("Failed to start mpv", "error", err)
-		sendError(w, http.StatusInternalServerError, "Failed to start playback: "+err.Error())
+		sendError(w, http.StatusInternalServerError, "Failed to start playback")
 		return
 	}
 	go func() {

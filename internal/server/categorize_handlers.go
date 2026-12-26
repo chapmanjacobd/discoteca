@@ -121,7 +121,7 @@ func (c *Server) HandleCategorizeKeyword(w http.ResponseWriter, r *http.Request)
 			Keyword  string `json:"keyword"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
 			return
 		}
 
@@ -153,7 +153,7 @@ func (c *Server) HandleCategorizeKeyword(w http.ResponseWriter, r *http.Request)
 		Keyword  string `json:"keyword"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 

@@ -219,14 +219,14 @@ func (c *Server) HandlePlaylistReorder(w http.ResponseWriter, r *http.Request) {
 		NewIndex      int    `json:"new_index"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
 	allItems, err := c.gatherPlaylistItems(r.Context(), req.PlaylistTitle)
 	if err != nil {
 		logging.Log.Error("Failed to gather playlist items", "error", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Failed to reorder playlist", http.StatusInternalServerError)
 		return
 	}
 
@@ -237,7 +237,7 @@ func (c *Server) HandlePlaylistReorder(w http.ResponseWriter, r *http.Request) {
 
 	finalItems, err := c.reorderItems(allItems, req.MediaPath, req.NewIndex)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+		http.Error(w, "Playlist item not found", http.StatusNotFound)
 		return
 	}
 

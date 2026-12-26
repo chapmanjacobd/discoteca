@@ -161,7 +161,7 @@ func (c *Server) HandleTrash(w http.ResponseWriter, r *http.Request) {
 	media, err := query.MediaQuery(r.Context(), dbs, flags)
 	if err != nil {
 		logging.Log.Error("Trash query failed", "error", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "Query failed", http.StatusInternalServerError)
 		return
 	}
 	if countErr != nil {
@@ -366,7 +366,7 @@ func (c *Server) HandleEmptyBin(w http.ResponseWriter, r *http.Request) {
 		Paths []string `json:"paths"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
@@ -410,7 +410,7 @@ func (c *Server) HandleEmptyBin(w http.ResponseWriter, r *http.Request) {
 		media, err := query.MediaQuery(r.Context(), c.Databases, flags)
 		if err != nil {
 			logging.Log.Error("Trash query failed", "error", err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, "Query failed", http.StatusInternalServerError)
 			return
 		}
 		seen := make(map[string]bool, len(media))

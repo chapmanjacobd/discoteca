@@ -80,6 +80,7 @@ type Server struct {
 	BasePath                 string        `help:"URL prefix when served behind a reverse proxy (for example /disco)"                   default:""`
 	Dev                      bool          `help:"Enable development mode (auto-reload)"`
 	ReadOnly                 bool          `help:"Disable write operations (progress tracking, playlist modifications, deletions)"`
+	Validate                 bool          `help:"Validate server configuration and exit"`
 	NoBrowser                bool          `help:"Don't open browser on startup"`
 	SearchTimeout            time.Duration `help:"Timeout for a single /api/query search"                                               default:"15s"`
 	MaxConcurrentSearches    int           `help:"Maximum concurrent /api/query searches (0 = unlimited)"                               default:"4"`

@@ -303,12 +303,14 @@ func (c *Server) Run(ctx context.Context) error {
 	db.InitFtsConfig()
 	db.SetCacheSizeMB(c.DBCacheMB)
 
-	if err := c.validateKiwixConfig(); err != nil {
+	if err := c.validateConfig(); err != nil {
 		return err
 	}
-	if err := c.validateZimanticConfig(); err != nil {
-		return err
+	if c.Validate {
+		fmt.Println("Configuration OK")
+		return nil
 	}
+	c.logStartupInfo()
 
 	// Initialize MIME types
 	initMimeTypes()
@@ -475,7 +477,6 @@ func sendWriteResult(w http.ResponseWriter, result writeResult) {
 			"error":    "all database writes failed",
 			"affected": result.affected,
 			"failed":   result.failed,
-			"errors":   result.errs,
 		})
 		return
 	}
@@ -483,6 +484,5 @@ func sendWriteResult(w http.ResponseWriter, result writeResult) {
 		"status":   "partial",
 		"affected": result.affected,
 		"failed":   result.failed,
-		"errors":   result.errs,
 	})
 }

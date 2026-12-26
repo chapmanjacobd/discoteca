@@ -62,7 +62,8 @@ func (c *Server) handleUploadRequest(w http.ResponseWriter, r *http.Request) {
 
 	dbPath, err := c.uploadDatabase(r)
 	if err != nil {
-		sendError(w, http.StatusBadRequest, err.Error())
+		logging.Log.Warn("Rejected upload for unknown database", "error", err)
+		sendError(w, http.StatusBadRequest, "Invalid database filter")
 		return
 	}
 
@@ -87,13 +88,14 @@ func (c *Server) handleUploadRequest(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, uploader.ErrBusy):
-			sendError(w, http.StatusConflict, err.Error())
+			sendError(w, http.StatusConflict, "An upload is already running")
 		case errors.Is(err, uploader.ErrInvalidFilename):
-			sendError(w, http.StatusBadRequest, err.Error())
+			sendError(w, http.StatusBadRequest, "Invalid upload filename")
 		case errors.Is(err, uploader.ErrTooLarge):
-			sendError(w, http.StatusRequestEntityTooLarge, err.Error())
+			sendError(w, http.StatusRequestEntityTooLarge, "Uploaded file is too large")
 		default:
-			sendError(w, http.StatusInsufficientStorage, err.Error())
+			logging.Log.Error("Upload failed", "error", err)
+			sendError(w, http.StatusInsufficientStorage, "Upload failed")
 		}
 		return
 	}

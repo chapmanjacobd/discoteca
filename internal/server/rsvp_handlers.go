@@ -26,7 +26,7 @@ func (c *Server) HandleRSVP(w http.ResponseWriter, r *http.Request) {
 	text, err := reading.ExtractText(r.Context(), path)
 	if err != nil {
 		logging.Log.Error("Text extraction failed", "path", path, "error", err)
-		http.Error(w, fmt.Sprintf("Text extraction failed: %v", err), http.StatusInternalServerError)
+		http.Error(w, "Text extraction failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -38,7 +38,8 @@ func (c *Server) HandleRSVP(w http.ResponseWriter, r *http.Request) {
 
 	tmpDir, wavPath, err := c.prepareRSVPFiles(r.Context(), text, assContent)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		logging.Log.Error("RSVP preparation failed", "error", err)
+		http.Error(w, "Unable to prepare text playback", http.StatusInternalServerError)
 		return
 	}
 	defer os.RemoveAll(tmpDir)

@@ -364,7 +364,7 @@ func (c *Server) handleQueryMediaGrid(
 	media, err := query.MediaQuery(ctx, dbs, flags)
 	if err != nil {
 		logging.Log.Error("Query failed", "dbs", dbs, "error", err)
-		sendError(w, http.StatusInternalServerError, "Query failed: "+err.Error())
+		sendError(w, http.StatusInternalServerError, "Query failed")
 		return
 	}
 	if media == nil {
