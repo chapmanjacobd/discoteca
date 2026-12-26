@@ -60,7 +60,7 @@ Test subtitle
 			t.Errorf("Expected 200, got %d - Body: %s", w.Code, w.Body.String())
 		}
 
-		if w.Header().Get("Content-Type") != "text/vtt" {
+		if w.Header().Get("Content-Type") != "text/vtt; charset=utf-8" {
 			t.Errorf("Expected Content-Type text/vtt, got %s", w.Header().Get("Content-Type"))
 		}
 	})

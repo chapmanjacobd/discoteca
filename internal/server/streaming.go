@@ -337,18 +337,58 @@ func (c *Server) convertSubtitleToVTT(ctx context.Context, path, streamIndex str
 	logging.Log.Debug("subtitle ffmpeg command", "args", strings.Join(ffmpegArgs, " "))
 
 	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs...)
-	output, err := cmd.CombinedOutput()
+	stdout := &limitedBuffer{limit: maxSubtitleBytes}
+	stderr := &limitedBuffer{limit: 8 << 10}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	if errors.Is(stdout.err, errSubtitleTooLarge) {
+		return nil, errSubtitleTooLarge
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			msg := "Failed to convert subtitles"
 			if isImageSub || streamIndex != "" {
 				msg = "Failed to convert subtitles (image-based formats require OCR which is not yet supported for direct VTT streaming)"
 			}
-			logging.Log.Error(msg, "path", path, "error", err, "output", string(output))
+			logging.Log.Error(msg, "path", path, "error", err, "output", string(stderr.buf))
 		}
 		return nil, err
 	}
-	return output, nil
+	return stdout.buf, nil
+}
+
+func readSubtitleFileLimited(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxSubtitleBytes {
+		return nil, errSubtitleTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxSubtitleBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxSubtitleBytes {
+		return nil, errSubtitleTooLarge
+	}
+	return data, nil
+}
+
+func writeSanitizedSubtitleResponse(w http.ResponseWriter, content []byte) {
+	sanitized := sanitizeSubtitleContent(string(content))
+	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write([]byte(sanitized))
 }
 
 func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
@@ -395,20 +435,40 @@ func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if info, err := os.Stat(path); err == nil && info.Size() > maxSubtitleBytes {
+		logging.Log.Warn("Subtitle file exceeds maximum size", "path", path, "size", info.Size())
+		http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
+		return
+	}
+
 	if ext == ".vtt" {
-		w.Header().Set("Content-Type", "text/vtt")
-		http.ServeFile(w, r, path)
+		content, err := readSubtitleFileLimited(path)
+		if errors.Is(err, errSubtitleTooLarge) {
+			logging.Log.Warn("Subtitle file exceeds maximum size", "path", path)
+			http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
+			return
+		}
+		if err != nil {
+			logging.Log.Warn("Unable to read subtitle file", "path", path, "error", err)
+			http.Error(w, "Unable to read subtitle", http.StatusInternalServerError)
+			return
+		}
+		writeSanitizedSubtitleResponse(w, content)
 		return
 	}
 
 	output, err := c.convertSubtitleToVTT(r.Context(), path, streamIndex)
+	if errors.Is(err, errSubtitleTooLarge) {
+		logging.Log.Warn("Converted subtitle exceeds maximum size", "path", path)
+		http.Error(w, "Subtitle file exceeds maximum allowed size", http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Unplayable: subtitle conversion failed", http.StatusUnsupportedMediaType)
 		return
 	}
 
-	w.Header().Set("Content-Type", "text/vtt")
-	_, _ = w.Write(output)
+	writeSanitizedSubtitleResponse(w, output)
 }
 
 // generatePDFThumbnail generates a thumbnail for PDF files using pdftoppm or fallback

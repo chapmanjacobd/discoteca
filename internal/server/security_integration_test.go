@@ -573,8 +573,8 @@ func TestSubtitleSidecarUsesIndexedLookup(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected sidecar subtitle to be served, got %d - %s", w.Code, w.Body.String())
 	}
-	if w.Header().Get("Content-Type") != "text/vtt" {
-		t.Fatalf("expected text/vtt, got %q", w.Header().Get("Content-Type"))
+	if w.Header().Get("Content-Type") != "text/vtt; charset=utf-8" {
+		t.Fatalf("expected text/vtt; charset=utf-8, got %q", w.Header().Get("Content-Type"))
 	}
 }
 
