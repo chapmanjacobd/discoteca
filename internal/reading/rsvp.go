@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/chapmanjacobd/discoteca/internal/config"
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 )
 
 // CountWordsFast estimates word count by counting spaces.
@@ -146,7 +147,12 @@ func countWordsFromEbooks(path string) (int, error) {
 }
 
 func countWordsFromPDF(ctx context.Context, path string, size int64) int {
-	cmd := exec.CommandContext(ctx, "pdftotext", "-raw", "-eol", "unix", path, "-")
+	cmd := sandbox.CommandContext(
+		ctx,
+		sandbox.Options{ReadOnly: []string{path}},
+		"pdftotext",
+		"-raw", "-eol", "unix", path, "-",
+	)
 	output, err := cmd.Output()
 	if err == nil && len(output) > 0 {
 		return CountWordsFast(output)
@@ -472,7 +478,12 @@ func extractTextFromPDF(ctx context.Context, path string) (string, error) {
 	}
 
 	// Run pdftotext with layout preservation
-	cmd := exec.CommandContext(ctx, pdftotextBin, "-layout", "-q", path, "-")
+	cmd := sandbox.CommandContext(
+		ctx,
+		sandbox.Options{ReadOnly: []string{path}},
+		pdftotextBin,
+		"-layout", "-q", path, "-",
+	)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", err
@@ -484,8 +495,9 @@ func extractTextFromPDF(ctx context.Context, path string) (string, error) {
 func extractTextFromPS(ctx context.Context, path string) (string, error) {
 	// Try ps2ascii first (comes with ghostscript)
 	ps2asciiBin := "ps2ascii"
+	opts := sandbox.Options{ReadOnly: []string{path}}
 	if _, err := exec.LookPath(ps2asciiBin); err == nil {
-		cmd := exec.CommandContext(ctx, ps2asciiBin, path)
+		cmd := sandbox.CommandContext(ctx, opts, ps2asciiBin, path)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -495,7 +507,7 @@ func extractTextFromPS(ctx context.Context, path string) (string, error) {
 	// Try pstotext as alternative
 	pstotextBin := "pstotext"
 	if _, err := exec.LookPath(pstotextBin); err == nil {
-		cmd := exec.CommandContext(ctx, pstotextBin, path)
+		cmd := sandbox.CommandContext(ctx, opts, pstotextBin, path)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -514,7 +526,12 @@ func extractTextFromRTF(ctx context.Context, path string) (string, error) {
 	}
 
 	// Run unrtf with text output
-	cmd := exec.CommandContext(ctx, unrtfBin, "--text", path)
+	cmd := sandbox.CommandContext(
+		ctx,
+		sandbox.Options{ReadOnly: []string{path}},
+		unrtfBin,
+		"--text", path,
+	)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", err
@@ -803,8 +820,9 @@ func extractTextFromIWork(path string) (string, error) {
 func extractTextFromDOC(ctx context.Context, path string) (string, error) {
 	// Try catdoc first
 	catdocBin := "catdoc"
+	opts := sandbox.Options{ReadOnly: []string{path}}
 	if _, err := exec.LookPath(catdocBin); err == nil {
-		cmd := exec.CommandContext(ctx, catdocBin, path)
+		cmd := sandbox.CommandContext(ctx, opts, catdocBin, path)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -814,7 +832,7 @@ func extractTextFromDOC(ctx context.Context, path string) (string, error) {
 	// Try docx2txt as alternative (some versions support .doc)
 	docx2txtBin := "docx2txt"
 	if _, err := exec.LookPath(docx2txtBin); err != nil {
-		cmd := exec.CommandContext(ctx, docx2txtBin, path)
+		cmd := sandbox.CommandContext(ctx, opts, docx2txtBin, path)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -828,8 +846,9 @@ func extractTextFromDOC(ctx context.Context, path string) (string, error) {
 func extractTextFromXLS(ctx context.Context, path string) (string, error) {
 	// Try xls2csv first
 	xls2csvBin := "xls2csv"
+	opts := sandbox.Options{ReadOnly: []string{path}}
 	if _, err := exec.LookPath(xls2csvBin); err != nil {
-		cmd := exec.CommandContext(ctx, xls2csvBin, path)
+		cmd := sandbox.CommandContext(ctx, opts, xls2csvBin, path)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -839,7 +858,7 @@ func extractTextFromXLS(ctx context.Context, path string) (string, error) {
 	// Try catdoc (also handles XLS)
 	catdocBin := "catdoc"
 	if _, err := exec.LookPath(catdocBin); err != nil {
-		cmd := exec.CommandContext(ctx, catdocBin, path)
+		cmd := sandbox.CommandContext(ctx, opts, catdocBin, path)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -854,7 +873,12 @@ func extractTextFromPPT(ctx context.Context, path string) (string, error) {
 	// Try catdoc (supports PPT)
 	catdocBin := "catdoc"
 	if _, err := exec.LookPath(catdocBin); err != nil {
-		cmd := exec.CommandContext(ctx, catdocBin, path)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}},
+			catdocBin,
+			path,
+		)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -887,29 +911,15 @@ func listTarContents(ctx context.Context, path string) (string, error) {
 	// Try tar command first
 	tarBin := "tar"
 	if _, err := exec.LookPath(tarBin); err != nil {
-		cmd := exec.CommandContext(ctx, tarBin, "-tf", path)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}},
+			tarBin,
+			"-tf", path,
+		)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
-		}
-	}
-
-	// For zstd-compressed tar, try piping through zstd to tar
-	ext := strings.ToLower(filepath.Ext(path))
-	if ext == ".zst" || ext == ".tzst" || strings.HasSuffix(strings.ToLower(path), ".tar.zst") {
-		zstdBin := "zstd"
-		if _, err := exec.LookPath(zstdBin); err != nil {
-			// zstd -d -c file | tar -tf -
-			cmd := exec.CommandContext(
-				ctx,
-				"sh",
-				"-c",
-				"zstd -d -c "+strings.ReplaceAll(path, "'", "'\\''")+" | tar -tf -",
-			)
-			output, err := cmd.Output()
-			if err == nil {
-				return string(output), nil
-			}
 		}
 	}
 
@@ -922,7 +932,7 @@ func listTarContents(ctx context.Context, path string) (string, error) {
 
 	// Handle compression
 	var reader io.Reader = f
-	ext = strings.ToLower(filepath.Ext(path))
+	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".gz", ".tgz":
 		gzReader, err := gzip.NewReader(f)
@@ -937,7 +947,12 @@ func listTarContents(ctx context.Context, path string) (string, error) {
 		if _, err := exec.LookPath(zstdBin); err != nil {
 			return "", errors.New("zstd not found")
 		}
-		cmd := exec.CommandContext(ctx, zstdBin, "-d", "-c", path)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}},
+			zstdBin,
+			"-d", "-c", path,
+		)
 		output, err := cmd.Output()
 		if err != nil {
 			return "", err
@@ -967,8 +982,9 @@ func listTarContents(ctx context.Context, path string) (string, error) {
 func list7zContents(ctx context.Context, path string) (string, error) {
 	// Try 7z first
 	sevenzBin := "7z"
+	opts := sandbox.Options{ReadOnly: []string{path}}
 	if _, err := exec.LookPath(sevenzBin); err != nil {
-		cmd := exec.CommandContext(ctx, sevenzBin, "l", "-ba", path)
+		cmd := sandbox.CommandContext(ctx, opts, sevenzBin, "l", "-ba", path)
 		output, err := cmd.Output()
 		if err == nil {
 			return parse7zOutput(string(output)), nil
@@ -978,7 +994,7 @@ func list7zContents(ctx context.Context, path string) (string, error) {
 	// Try unar (The Unarchiver) as alternative
 	unarBin := "unar"
 	if _, err := exec.LookPath(unarBin); err != nil {
-		cmd := exec.CommandContext(ctx, unarBin, "-t", path)
+		cmd := sandbox.CommandContext(ctx, opts, unarBin, "-t", path)
 		output, err := cmd.Output()
 		if err == nil {
 			return parseUnarOutput(string(output)), nil
@@ -1028,10 +1044,11 @@ func parseUnarOutput(output string) string {
 
 // listRarContents lists file names in a RAR archive
 func listRarContents(ctx context.Context, path string) (string, error) {
+	opts := sandbox.Options{ReadOnly: []string{path}}
 	// Try unrar first
 	unrarBin := "unrar"
 	if _, err := exec.LookPath(unrarBin); err != nil {
-		cmd := exec.CommandContext(ctx, unrarBin, "l", "-c-", path)
+		cmd := sandbox.CommandContext(ctx, opts, unrarBin, "l", "-c-", path)
 		output, err := cmd.Output()
 		if err == nil {
 			// Parse output to extract file names
@@ -1051,7 +1068,7 @@ func listRarContents(ctx context.Context, path string) (string, error) {
 	// Try 7z as alternative
 	sevenzBin := "7z"
 	if _, err := exec.LookPath(sevenzBin); err != nil {
-		cmd := exec.CommandContext(ctx, sevenzBin, "l", "-ba", path)
+		cmd := sandbox.CommandContext(ctx, opts, sevenzBin, "l", "-ba", path)
 		output, err := cmd.Output()
 		if err == nil {
 			return parse7zOutput(string(output)), nil
@@ -1061,7 +1078,7 @@ func listRarContents(ctx context.Context, path string) (string, error) {
 	// Try unar (The Unarchiver) as alternative
 	unarBin := "unar"
 	if _, err := exec.LookPath(unarBin); err != nil {
-		cmd := exec.CommandContext(ctx, unarBin, "-t", path)
+		cmd := sandbox.CommandContext(ctx, opts, unarBin, "-t", path)
 		output, err := cmd.Output()
 		if err == nil {
 			return parseUnarOutput(string(output)), nil
@@ -1141,7 +1158,12 @@ func extractCHMContents(ctx context.Context, path string) (string, error) {
 		}
 		defer os.RemoveAll(tmpDir)
 
-		cmd := exec.CommandContext(ctx, extractChmBin, "-l", tmpDir, path)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}, ReadWrite: []string{tmpDir}},
+			extractChmBin,
+			"-l", tmpDir, path,
+		)
 		if err := cmd.Run(); err != nil {
 			return "", err
 		}
@@ -1170,7 +1192,12 @@ func extractCHMContents(ctx context.Context, path string) (string, error) {
 	// Try chmcmd (from libmspack)
 	chmcmdBin := "chmcmd"
 	if _, err := exec.LookPath(chmcmdBin); err == nil {
-		cmd := exec.CommandContext(ctx, chmcmdBin, "t", path)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}},
+			chmcmdBin,
+			"t", path,
+		)
 		output, err := cmd.Output()
 		if err == nil {
 			return string(output), nil
@@ -1333,8 +1360,12 @@ func ConvertEpubToOEB(ctx context.Context, inputPath string) (string, error) {
 
 	// Run ebook-convert with HTML output
 	// Output to a directory (no extension) creates an exploded HTML directory
-	cmd := exec.CommandContext(
+	cmd := sandbox.CommandContext(
 		ctx,
+		sandbox.Options{
+			ReadOnly:  []string{inputPath},
+			ReadWrite: []string{outputDir},
+		},
 		ebookConvertBin,
 		inputPath,
 		outputDir,
@@ -1508,7 +1539,12 @@ func GenerateTTS(ctx context.Context, text, outputPath string, wpm int) error {
 
 	// Boost espeak speed slightly as it tends to drift slower than the calculated word timing
 	espeakWpm := int(float64(wpm) * 1.1)
-	cmd := exec.CommandContext(ctx, espeakBin, "-w", outputPath, "-s", strconv.Itoa(espeakWpm))
+	cmd := sandbox.CommandContext(
+		ctx,
+		sandbox.Options{ReadWrite: []string{outputPath}},
+		espeakBin,
+		"-w", outputPath, "-s", strconv.Itoa(espeakWpm),
+	)
 	cmd.Stdin = strings.NewReader(text)
 	output, err := cmd.CombinedOutput()
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/chapmanjacobd/discoteca/internal/media"
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 	"github.com/chapmanjacobd/discoteca/internal/textutil"
 )
 
@@ -55,7 +56,7 @@ func DecodeQuickScan(ctx context.Context, path string, scans []float64, scanDura
 				os.DevNull,
 			}
 
-			cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+			cmd := sandbox.CommandContext(ctx, sandbox.Options{ReadOnly: []string{path}}, "ffmpeg", args...)
 			if err := cmd.Run(); err != nil {
 				// A missing tool or a cancelled context is not measured
 				// corruption; only actual decode failures count.

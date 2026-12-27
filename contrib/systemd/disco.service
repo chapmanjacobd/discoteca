@@ -41,7 +41,9 @@ ProtectKernelModules=yes
 ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
-RestrictNamespaces=yes
+# External media parsers run in per-tool bubblewrap/unshare namespaces.
+# Restricting namespaces here would disable that narrower per-child sandbox.
+RestrictNamespaces=no
 LockPersonality=yes
 
 [Install]

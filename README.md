@@ -110,6 +110,10 @@ Send one file as the `file` field in a `multipart/form-data` `POST` to `/api/upl
 
 - `kiwix-serve` or `zimantic` - ZIM file serving and search (Wikipedia offline)
 
+### Sandboxing
+
+- `bubblewrap` (Linux) - Per-tool filesystem, network, and PID sandbox for external media, document, archive, and OCR parsers; `unshare` is a weaker fallback
+
 See [INSTALL.md](docs/INSTALL.md) for installation instructions on your platform.
 See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for systemd, nginx, and URL-prefix setup.
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	database "github.com/chapmanjacobd/discoteca/internal/db"
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/reading"
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 )
 
 func (c *Server) HandleRSVP(w http.ResponseWriter, r *http.Request) {
@@ -169,7 +169,7 @@ func (c *Server) streamRSVPVideo(
 	}
 	defer release()
 
-	cmd := exec.CommandContext(r.Context(), "ffmpeg", args...)
+	cmd := sandbox.CommandContext(r.Context(), ffmpegSandbox(assPath, wavPath), "ffmpeg", args...)
 	cmd.Stdout = w
 
 	if err := cmd.Run(); err != nil {

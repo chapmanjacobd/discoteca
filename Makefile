@@ -43,6 +43,7 @@ ubuntu-deps:
 		libxkbcommon0 \
 		libxrandr2 \
 		ghostscript \
+		bubblewrap \
 		sqlite3 \
 		ffmpeg \
 		groff \

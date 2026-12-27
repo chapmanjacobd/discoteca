@@ -24,6 +24,7 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/media"
 	"github.com/chapmanjacobd/discoteca/internal/reading"
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 	"github.com/chapmanjacobd/discoteca/internal/textutil"
 	"github.com/chapmanjacobd/discoteca/internal/utils"
 )
@@ -799,8 +800,7 @@ func ConvertImageForOCR(ctx context.Context, path string) (string, error) {
 			return "", err
 		}
 		tmpPath := tmpFile.Name()
-		defer os.Remove(tmpPath)
-		defer tmpFile.Close()
+		_ = tmpFile.Close()
 
 		args := []string{
 			"-hide_banner",
@@ -810,10 +810,16 @@ func ConvertImageForOCR(ctx context.Context, path string) (string, error) {
 			tmpPath,
 		}
 
-		cmd := exec.CommandContext(ctx, ffmpegBin, args...)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}, ReadWrite: []string{tmpPath}},
+			ffmpegBin,
+			args...,
+		)
 		if err := cmd.Run(); err == nil {
 			return tmpPath, nil
 		}
+		_ = os.Remove(tmpPath)
 	}
 
 	// Try ImageMagick (convert)
@@ -824,14 +830,19 @@ func ConvertImageForOCR(ctx context.Context, path string) (string, error) {
 			return "", err
 		}
 		tmpPath := tmpFile.Name()
-		defer os.Remove(tmpPath)
-		defer tmpFile.Close()
+		_ = tmpFile.Close()
 
 		args := []string{path, tmpPath}
-		cmd := exec.CommandContext(ctx, convertBin, args...)
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}, ReadWrite: []string{tmpPath}},
+			convertBin,
+			args...,
+		)
 		if err := cmd.Run(); err == nil {
 			return tmpPath, nil
 		}
+		_ = os.Remove(tmpPath)
 	}
 
 	// No converter available, return original path
@@ -849,7 +860,12 @@ func extractImageTextTesseract(ctx context.Context, path string) ([]db.InsertCap
 
 	// Run tesseract with stdout output
 	// Using --psm 3 (fully automatic page segmentation) for general images
-	cmd := exec.CommandContext(ctx, tesseractBin, path, "stdout", "--psm", "3")
+	cmd := sandbox.CommandContext(
+		ctx,
+		sandbox.Options{ReadOnly: []string{path}},
+		tesseractBin,
+		path, "stdout", "--psm", "3",
+	)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -879,6 +895,22 @@ func extractImageTextTesseract(ctx context.Context, path string) ([]db.InsertCap
 	return captions, nil
 }
 
+func paddleModelDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".paddlex")
+}
+
+func whisperCacheDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".cache", "whisper")
+}
+
 // extractImageTextPaddleOCR extracts text from images using PaddleOCR
 func extractImageTextPaddleOCR(ctx context.Context, path string) ([]db.InsertCaptionParams, error) {
 	// Check for python and paddleocr
@@ -892,8 +924,9 @@ func extractImageTextPaddleOCR(ctx context.Context, path string) ([]db.InsertCap
 
 	// Run paddleocr with image
 	// --type ocr for OCR only, --lang for language (default en)
-	cmd := exec.CommandContext(
+	cmd := sandbox.CommandContext(
 		ctx,
+		sandbox.Options{ReadOnly: []string{path, paddleModelDir()}},
 		pythonBin,
 		"-m",
 		"paddleocr",
@@ -1011,7 +1044,12 @@ for caption in captions:
     print(caption)
 `
 
-	cmd := exec.CommandContext(ctx, pythonBin, "-c", voskScript, modelDir, path)
+	cmd := sandbox.CommandContext(
+		ctx,
+		sandbox.Options{ReadOnly: []string{path, modelDir}},
+		pythonBin,
+		"-c", voskScript, modelDir, path,
+	)
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -1057,8 +1095,12 @@ func extractSpeechToTextWhisper(ctx context.Context, path string) ([]db.InsertCa
 
 	// Run whisper with txt output
 	// --model tiny for speed, use base/small/medium/large for better accuracy
-	cmd := exec.CommandContext(
+	cmd := sandbox.CommandContext(
 		ctx,
+		sandbox.Options{
+			ReadOnly:  []string{path, whisperCacheDir()},
+			ReadWrite: []string{tmpDir},
+		},
 		whisperBin,
 		path,
 		"--model",
@@ -1273,10 +1315,11 @@ func extractImageTextFromCBR(ctx context.Context, path, ocrEngine string) ([]db.
 
 	// Extract all files - prefer unrar, fallback to unar
 	var cmd *exec.Cmd
+	opts := sandbox.Options{ReadOnly: []string{path}, ReadWrite: []string{tmpDir}}
 	if !unrarErr {
-		cmd = exec.CommandContext(ctx, unrarBin, "e", "-y", path, tmpDir)
+		cmd = sandbox.CommandContext(ctx, opts, unrarBin, "e", "-y", path, tmpDir)
 	} else {
-		cmd = exec.CommandContext(ctx, unarBin, "-o", tmpDir, path)
+		cmd = sandbox.CommandContext(ctx, opts, unarBin, "-o", tmpDir, path)
 	}
 	if err2 := cmd.Run(); err2 != nil {
 		return nil, err2

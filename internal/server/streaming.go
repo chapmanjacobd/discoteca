@@ -21,9 +21,23 @@ import (
 	"github.com/chapmanjacobd/discoteca/internal/logging"
 	"github.com/chapmanjacobd/discoteca/internal/media"
 	"github.com/chapmanjacobd/discoteca/internal/models"
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 )
 
 const HlsSegmentDuration = 10
+
+func ffmpegSandbox(readOnly ...string) sandbox.Options {
+	paths := make([]string, 0, len(readOnly))
+	for _, path := range readOnly {
+		if path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return sandbox.Options{
+		ReadOnly: paths,
+		Devices:  []string{"/dev/dri"},
+	}
+}
 
 func (c *Server) HandleTranscode(
 	w http.ResponseWriter,
@@ -168,7 +182,7 @@ func (c *Server) runTranscodeCommand(ctx context.Context, w http.ResponseWriter,
 	}
 	defer release()
 
-	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs...)
+	cmd := sandbox.CommandContext(ctx, ffmpegSandbox(path), "ffmpeg", ffmpegArgs...)
 	output := &transcodeResponseWriter{ResponseWriter: w}
 	cmd.Stdout = output
 	var stderr bytes.Buffer
@@ -343,7 +357,11 @@ func (c *Server) convertSubtitleToVTT(ctx context.Context, path, streamIndex str
 	ffmpegArgs := append([]string{"-hide_banner", "-loglevel", "error"}, args...)
 	logging.Log.Debug("subtitle ffmpeg command", "args", strings.Join(ffmpegArgs, " "))
 
-	cmd := exec.CommandContext(ctx, "ffmpeg", ffmpegArgs...)
+	readOnly := []string{path}
+	if strings.EqualFold(filepath.Ext(path), ".idx") {
+		readOnly = append(readOnly, strings.TrimSuffix(path, ".idx")+".sub")
+	}
+	cmd := sandbox.CommandContext(ctx, ffmpegSandbox(readOnly...), "ffmpeg", ffmpegArgs...)
 	stdout := &limitedBuffer{limit: maxSubtitleBytes}
 	stderr := &limitedBuffer{limit: 8 << 10}
 	cmd.Stdout = stdout
@@ -494,13 +512,17 @@ func (c *Server) HandleSubtitles(w http.ResponseWriter, r *http.Request) {
 // generatePDFThumbnail generates a thumbnail for PDF files using pdftoppm or fallback
 func (c *Server) generatePDFThumbnail(ctx context.Context, path string) ([]byte, string, error) {
 	// Try pdftoppm first (fastest, best quality)
-	tmpFile, err := os.CreateTemp("", "disco-thumb-*")
+	tmpDir, err := os.MkdirTemp("", "disco-thumb-*")
 	if err == nil {
-		tmpPath := tmpFile.Name()
-		tmpFile.Close()
-		defer os.Remove(tmpPath + ".png")
-		if err = exec.CommandContext(ctx, "pdftoppm", "-png", "-f", "1", "-singlefile", "-scale-to", "320", path, tmpPath).
-			Run(); err == nil {
+		defer os.RemoveAll(tmpDir)
+		tmpPath := filepath.Join(tmpDir, "thumb")
+		cmd := sandbox.CommandContext(
+			ctx,
+			sandbox.Options{ReadOnly: []string{path}, ReadWrite: []string{tmpDir}},
+			"pdftoppm",
+			"-png", "-f", "1", "-singlefile", "-scale-to", "320", path, tmpPath,
+		)
+		if err = cmd.Run(); err == nil {
 			if data, err2 := os.ReadFile(tmpPath + ".png"); err2 == nil {
 				return data, "image/png", nil
 			}
@@ -816,7 +838,7 @@ func (c *Server) generateFallbackThumbnail(ctx context.Context, path, mediaType 
 		"-i", path, "-an", "-vcodec", "copy",
 		"-f", "image2", "pipe:1",
 	}
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	cmd := sandbox.CommandContext(ctx, ffmpegSandbox(path), "ffmpeg", args...)
 	return cmd.Output()
 }
 
@@ -829,7 +851,7 @@ func (c *Server) generateVideoFrame(ctx context.Context, path, seek string) ([]b
 		"-frames:v", "1", "-q:v", "4",
 		"-vf", "scale=320:-1", "-f", "image2", "pipe:1",
 	}
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	cmd := sandbox.CommandContext(ctx, ffmpegSandbox(path), "ffmpeg", args...)
 	return cmd.Output()
 }
 
@@ -1049,8 +1071,9 @@ func (c *Server) HandleHLSSegment(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 
-	cmd := exec.CommandContext(
+	cmd := sandbox.CommandContext(
 		r.Context(),
+		ffmpegSandbox(resolvedPath),
 		"ffmpeg",
 		append([]string{"-hide_banner", "-loglevel", "error"}, args...)...,
 	)

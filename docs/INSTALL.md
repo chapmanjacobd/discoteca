@@ -209,6 +209,9 @@ sudo apt install calibre
 
 # Optional: for TTS
 sudo apt install espeak-ng
+
+# Recommended: per-tool sandbox for external media/document parsers
+sudo apt install bubblewrap
 ```
 
 For a systemd service, nginx reverse proxy, URL prefixes, and memory tuning,

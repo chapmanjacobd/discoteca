@@ -3,6 +3,8 @@ package media
 import (
 	"context"
 	"os/exec"
+
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 )
 
 // FFProbe creates a new ffprobe command with common options for full metadata extraction.
@@ -26,7 +28,7 @@ func FFProbe(ctx context.Context, path string, extraArgs ...string) *exec.Cmd {
 	// Add the file path at the end
 	args = append(args, path)
 
-	return exec.CommandContext(ctx, "ffprobe", args...)
+	return sandbox.CommandContext(ctx, sandbox.Options{ReadOnly: []string{path}}, "ffprobe", args...)
 }
 
 // FFProbeCountFrames creates a new ffprobe command for frame counting
@@ -49,5 +51,5 @@ func FFProbeCountFrames(ctx context.Context, path string, extraArgs ...string) *
 	// Add the file path at the end
 	args = append(args, path)
 
-	return exec.CommandContext(ctx, "ffprobe", args...)
+	return sandbox.CommandContext(ctx, sandbox.Options{ReadOnly: []string{path}}, "ffprobe", args...)
 }

@@ -59,7 +59,9 @@ The unit in [`contrib/systemd/disco.service`](../contrib/systemd/disco.service):
   memory-hungry transcode is OOM-killed instead of taking down the device;
 - stops retrying after three failed starts in ten minutes;
 - makes the filesystem read-only except the database directory, while media
-  libraries stay readable.
+  libraries stay readable;
+- leaves namespace creation enabled because external parsers are sandboxed
+  per-child (see below).
 
 `ReadWritePaths` must contain every directory that holds a database, not just
 the database file: SQLite keeps `-wal` and `-shm` files beside it. Media
@@ -67,6 +69,37 @@ directories do not need write access.
 
 If you use hardware transcoding, add the device nodes your GPU needs; do not
 enable `PrivateDevices` for that setup.
+
+### Per-tool sandboxing
+
+Systemd hardening applies to the whole service and still leaves child tools such
+as ImageMagick, Ghostscript, poppler, ffmpeg, ebook-convert, and archive
+extractors able to read readable host files and open network connections.
+Discoteca therefore wraps those external commands in a narrower per-child
+sandbox:
+
+- With [`bubblewrap`](https://github.com/containers/bubblewrap) installed, each
+  tool gets a fresh filesystem view containing read-only system runtime
+  directories (`/usr`, `/etc`, and similar), the specific input files, its
+  output directory, minimal `/dev`, and private `/tmp`. It runs in new user,
+  mount, network, PID, IPC, and UTS namespaces with a cleared environment, so
+  it cannot reach the network, inspect other processes, read the library
+  database or other media, or write outside its output directory.
+- Without `bubblewrap`, Discoteca falls back to `unshare` for network and
+  process-namespace isolation. Its filesystem remains the host view, so this
+  fallback relies more heavily on the systemd profile above.
+- If neither is usable, commands run directly; the service logs a warning when
+  it detects that sandboxing is unavailable.
+
+Install the `bubblewrap` package on Debian/Ubuntu or Fedora/RHEL.
+Unprivileged user namespaces must be permitted (the default on most hosts).
+The sandbox works inside the supplied systemd unit; do not restore
+`RestrictNamespaces=yes` unless you also accept disabling external-tool
+isolation. Extra device nodes for ffmpeg hardware transcoding, such as NVIDIA
+devices, can be exposed with the colon-separated `DISCO_SANDBOX_DEVICES`
+environment variable; `/dev/dri` is exposed automatically when present.
+`DISCO_SANDBOX=off` disables the wrapper for debugging, and
+`DISCO_SANDBOX=bwrap` or `unshare` forces a specific backend.
 
 ## Tuning
 
@@ -158,7 +191,9 @@ files are resolved before opening, opened once and identity-checked to avoid
 TOCTOU swaps, and sensitive paths remain blocklisted even through symlinks.
 Per-IP rate limits, ffmpeg concurrency limits, and request IDs are applied by
 the server middleware. Use `--media-roots` when serving library files to
-confine file access to explicit directories.
+confine file access to explicit directories. External media and document
+parsers are additionally confined per process with bubblewrap or unshare (see
+[Per-tool sandboxing](#per-tool-sandboxing)).
 
 ## External ZIM server
 

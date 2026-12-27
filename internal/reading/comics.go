@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chapmanjacobd/discoteca/internal/config"
+	"github.com/chapmanjacobd/discoteca/internal/sandbox"
 	"github.com/chapmanjacobd/discoteca/internal/textutil"
 )
 
@@ -162,11 +163,17 @@ func listCBRComicPages(ctx context.Context, inputPath string) ([]comicPageSource
 		return nil, nil, ErrComicExtractorNotFound
 	}
 
+	opts := sandbox.Options{ReadOnly: []string{inputPath}, ReadWrite: []string{tmpDir}}
 	var cmd *exec.Cmd
 	if unrarErr == nil {
-		cmd = exec.CommandContext(ctx, unrarBin, "e", "-y", "-inul", inputPath, tmpDir+string(os.PathSeparator))
+		cmd = sandbox.CommandContext(
+			ctx,
+			opts,
+			unrarBin,
+			"e", "-y", "-inul", inputPath, tmpDir+string(os.PathSeparator),
+		)
 	} else {
-		cmd = exec.CommandContext(ctx, unarBin, "-q", "-o", tmpDir, inputPath)
+		cmd = sandbox.CommandContext(ctx, opts, unarBin, "-q", "-o", tmpDir, inputPath)
 	}
 	if err = cmd.Run(); err != nil {
 		cleanup()
