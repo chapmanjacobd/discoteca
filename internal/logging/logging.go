@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -129,8 +130,8 @@ func (h *plainHandler) WithGroup(name string) slog.Handler {
 }
 
 func wrapPlainAttr(attr slog.Attr, groups []string) slog.Attr {
-	for i := len(groups) - 1; i >= 0; i-- {
-		attr = slog.GroupAttrs(groups[i], attr)
+	for _, group := range slices.Backward(groups) {
+		attr = slog.GroupAttrs(group, attr)
 	}
 	return attr
 }

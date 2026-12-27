@@ -260,7 +260,7 @@ func (c *AddCmd) monitorConcurrency(
 	ctx context.Context,
 	state *processState,
 	startWorker func(),
-	monitorDone chan struct{},
+	monitorDone <-chan struct{},
 ) {
 	ticker := time.NewTicker(4500 * time.Millisecond)
 	defer ticker.Stop()
@@ -272,7 +272,6 @@ func (c *AddCmd) monitorConcurrency(
 	for {
 		select {
 		case <-ctx.Done():
-			close(monitorDone)
 			return
 		case <-ticker.C:
 			completed := state.completedJobs.Load()
